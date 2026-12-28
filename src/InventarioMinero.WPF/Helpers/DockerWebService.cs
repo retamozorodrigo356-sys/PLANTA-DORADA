@@ -45,12 +45,17 @@ public sealed class DockerWebService
         if (await IntentarLoginTcpAsync())
             return true;
 
-        // Si SQL Server ya está en Modo Mixto (0), intentar crear/reparar [dorado_web] con Windows Auth
+        // Si SQL Server ya está en Modo Mixto (0), intentar crear/reparar [dorado_web] conectando a master
         try
         {
             if (!string.IsNullOrWhiteSpace(App.ConnectionStringActiva))
             {
-                await using var adminConn = new SqlConnection(App.ConnectionStringActiva);
+                var masterBuilder = new SqlConnectionStringBuilder(App.ConnectionStringActiva)
+                {
+                    InitialCatalog = "master",
+                    ConnectTimeout = 4
+                };
+                await using var adminConn = new SqlConnection(masterBuilder.ConnectionString);
                 await adminConn.OpenAsync();
 
                 await using var checkCmd = new SqlCommand(
@@ -163,36 +168,68 @@ END;";
         }
     }
 
-    public static async Task<(bool Activo, string? UrlPublica, string Detalle)> ObtenerEstadoAsync()
+    public static async Task<(bool Activo, string? UrlPublica, bool EnlaceVerificado, string Detalle)> ObtenerEstadoAsync()
     {
         var dockerCli = ObtenerRutaDockerCli();
         var ps = await EjecutarProcesoAsync(dockerCli, "ps --filter \"name=dorado-web\" --format \"{{.Status}}\"");
         if (ps.ExitCode != 0)
         {
-            return (false, null, "Docker Desktop no está iniciado o no está instalado en esta PC.");
+            return (false, null, false, "Docker Desktop no está iniciado o no está instalado en esta PC.");
         }
 
         var status = ps.StdOut.Trim();
         if (string.IsNullOrWhiteSpace(status) || !status.StartsWith("Up", StringComparison.OrdinalIgnoreCase))
         {
-            return (false, null, "Servidor web apagado. El sistema funciona localmente en esta PC.");
+            return (false, null, false, "Servidor web apagado. El sistema funciona localmente en esta PC.");
+        }
+
+        bool saludLocalOk = false;
+        try
+        {
+            using var respLocal = await Http.GetAsync(LocalHealthUrl);
+            saludLocalOk = respLocal.IsSuccessStatusCode;
+        }
+        catch { }
+
+        if (!saludLocalOk)
+        {
+            return (false, null, false, "El contenedor web está encendido, pero no responde en http://localhost:8080/health.");
         }
 
         var url = await ObtenerUrlTunnelAsync();
-        if (!string.IsNullOrWhiteSpace(url))
+        if (string.IsNullOrWhiteSpace(url))
         {
-            return (true, url, "Sistema Web en línea y sincronizado en tiempo real con la BD de esta PC.");
+            return (true, null, false, "Sistema Web activo en http://localhost:8080. Esperando enlace HTTPS de Cloudflare...");
         }
 
-        return (true, null, "Contenedor web encendido, esperando enlace HTTPS de Cloudflare...");
+        var host = new Uri(url).Host;
+        var dnsPublicado = await ConsultarDnsCloudflareDoHAsync(host);
+        if (!dnsPublicado)
+        {
+            return (true, url, false, "Sistema Web activo en http://localhost:8080. Cloudflare aún no termina de publicar el DNS del link público; pulse 'Actualizar Estado' en 1 minuto.");
+        }
+
+        // Solo consultar el DNS local después de confirmar en DoH (evita envenenar caché NXDOMAIN)
+        await LimpiarCacheDnsWindowsAsync();
+        try
+        {
+            using var respPub = await Http.GetAsync($"{url}/health");
+            if (respPub.IsSuccessStatusCode)
+            {
+                return (true, url, true, "Sistema Web en línea y verificado (HTTP 200). Sincronizado en tiempo real con tu SQL Server local.");
+            }
+        }
+        catch { }
+
+        return (true, url, false, "Cloudflare ya publicó el link, pero el DNS de tu Wi-Fi/Windows aún se está actualizando. Ya puedes usar 'Abrir Local (:8080)' o pulsar 'Actualizar Estado' en unos segundos.");
     }
 
-    public static async Task<(bool Ok, string? UrlPublica, string Mensaje)> EncenderAsync(IProgress<string> progreso)
+    public static async Task<(bool Ok, string? UrlPublica, bool EnlaceVerificado, string Mensaje)> EncenderAsync(IProgress<string> progreso)
     {
         var raiz = EncontrarRaizProyecto();
         if (string.IsNullOrWhiteSpace(raiz))
         {
-            return (false, null, "No se encontró docker-compose.yml cerca del ejecutable.");
+            return (false, null, false, "No se encontró docker-compose.yml cerca del ejecutable.");
         }
 
         // 1. Verificar/habilitar acceso TCP 1433 + Autenticación Mixta en SQL Server local
@@ -203,7 +240,7 @@ END;";
             var cfg = await ConfigurarSqlConUacAsync(raiz);
             if (!cfg.Ok)
             {
-                return (false, null, cfg.Mensaje);
+                return (false, null, false, cfg.Mensaje);
             }
         }
 
@@ -218,7 +255,7 @@ END;";
 
             if (!File.Exists(dockerExe))
             {
-                return (false, null, "No se encontró Docker Desktop instalado en esta computadora.");
+                return (false, null, false, "No se encontró Docker Desktop instalado en esta computadora.");
             }
 
             progreso.Report("Iniciando Docker Desktop...");
@@ -243,7 +280,7 @@ END;";
 
             if (!listo)
             {
-                return (false, null, "Docker Desktop tardó demasiado en iniciar. Verifique que WSL 2 esté activo e intente nuevamente.");
+                return (false, null, false, "Docker Desktop tardó demasiado en iniciar. Verifique que WSL 2 esté activo e intente nuevamente.");
             }
         }
 
@@ -279,10 +316,10 @@ END;";
         {
             var err = string.IsNullOrWhiteSpace(up.StdErr) ? up.StdOut : up.StdErr;
             if (err.Length > 350) err = err.Substring(0, 350) + "...";
-            return (false, null, $"Error al levantar Docker Compose: {err.Trim()}");
+            return (false, null, false, $"Error al levantar Docker Compose: {err.Trim()}");
         }
 
-        // 4. Validación estricta de salud local (nunca mostrar EN LÍNEA falso)
+        // 5. Validación estricta de salud local (nunca mostrar EN LÍNEA falso)
         progreso.Report("Esperando a que el servidor Web se conecte a tu base de datos...");
         bool saludLocalOk = false;
         for (int i = 0; i < 35; i++)
@@ -305,10 +342,10 @@ END;";
             var logsWeb = await EjecutarProcesoAsync(dockerCli, "logs dorado-web --tail 20");
             var detalleWeb = string.IsNullOrWhiteSpace(logsWeb.StdErr) ? logsWeb.StdOut : logsWeb.StdErr;
             if (detalleWeb.Length > 350) detalleWeb = detalleWeb.Substring(detalleWeb.Length - 350);
-            return (false, null, $"El servidor Web en Docker no inició correctamente: {detalleWeb.Trim()}");
+            return (false, null, false, $"El servidor Web en Docker no inició correctamente: {detalleWeb.Trim()}");
         }
 
-        // 5. Obtener URL pública de Cloudflare (preferir logs recientes desde inicioUtc)
+        // 6. Obtener URL pública de Cloudflare (preferir logs recientes desde inicioUtc)
         progreso.Report("Generando enlace público seguro HTTPS...");
         string? urlPublica = null;
         for (int i = 0; i < 20; i++)
@@ -318,7 +355,6 @@ END;";
                 break;
             if (i >= 4)
             {
-                // Si el túnel ya estaba encendido de antes, leer el último enlace existente
                 urlPublica = await ObtenerUrlTunnelAsync();
                 if (!string.IsNullOrWhiteSpace(urlPublica))
                     break;
@@ -328,33 +364,88 @@ END;";
 
         if (string.IsNullOrWhiteSpace(urlPublica))
         {
-            return (true, null, "Sistema Web activo en http://localhost:8080, pero el túnel HTTPS aún está conectando. Pulse 'Actualizar Estado'.");
+            return (true, null, false, "Sistema Web activo en http://localhost:8080, pero el túnel HTTPS aún está conectando. Pulse 'Actualizar Estado'.");
         }
 
-        // 6. Validar enlace público HTTPS real (esperar propagación DNS de Cloudflare)
-        progreso.Report("Verificando enlace público HTTPS (propagando DNS de Cloudflare)...");
-        bool enlacePublicoOk = false;
-        for (int i = 0; i < 18; i++)
+        // 7. Verificar publicación DNS por DoH (1.1.1.1) ANTES de consultar DNS local (evita NXDOMAIN en caché)
+        var verificado = await VerificarEnlacePublicoSeguroAsync(urlPublica, progreso, 90);
+        if (verificado)
         {
+            return (true, urlPublica, true, "Sistema Web en línea y verificado (HTTP 200). Sincronizado en tiempo real con tu SQL Server local.");
+        }
+
+        return (true, urlPublica, false, "Sistema Web activo en http://localhost:8080. El DNS de Cloudflare sigue propagándose (sin abrir aún en Edge para evitar error de caché). Espere ~1 min y pulse 'Actualizar Estado'.");
+    }
+
+    private static async Task<bool> VerificarEnlacePublicoSeguroAsync(string urlPublica, IProgress<string>? progreso, int maxSegundosDoh)
+    {
+        var host = new Uri(urlPublica).Host;
+        bool dnsPublicado = false;
+        var intentosDoh = Math.Max(1, maxSegundosDoh / 3);
+
+        for (int i = 0; i < intentosDoh; i++)
+        {
+            progreso?.Report($"Esperando publicación DNS de Cloudflare... ({i * 3}s)");
+            if (await ConsultarDnsCloudflareDoHAsync(host))
+            {
+                dnsPublicado = true;
+                break;
+            }
+            await Task.Delay(3000);
+        }
+
+        if (!dnsPublicado)
+            return false;
+
+        // Esperar un breve margen, limpiar caché DNS local de Windows y recién entonces probar GET /health
+        await Task.Delay(2000);
+        progreso?.Report("DNS publicado en Cloudflare. Verificando acceso HTTPS desde esta PC...");
+        for (int j = 0; j < 10; j++)
+        {
+            await LimpiarCacheDnsWindowsAsync();
             try
             {
                 using var respPub = await Http.GetAsync($"{urlPublica}/health");
                 if (respPub.IsSuccessStatusCode)
-                {
-                    enlacePublicoOk = true;
-                    break;
-                }
+                    return true;
             }
             catch { }
-            await Task.Delay(2000);
+            await Task.Delay(3000);
         }
 
-        if (enlacePublicoOk)
+        return false;
+    }
+
+    private static async Task<bool> ConsultarDnsCloudflareDoHAsync(string host)
+    {
+        try
         {
-            return (true, urlPublica, "Sistema Web en línea y verificado (sincronizado en tiempo real con tu SQL Server local).");
-        }
+            using var req = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"https://cloudflare-dns.com/dns-query?name={Uri.EscapeDataString(host)}&type=A");
+            req.Headers.Add("Accept", "application/dns-json");
 
-        return (true, urlPublica, "Sistema Web activo en http://localhost:8080. El link público fue generado y Cloudflare sigue propagando DNS (reintente en unos segundos).");
+            using var resp = await Http.SendAsync(req);
+            if (!resp.IsSuccessStatusCode)
+                return false;
+
+            var json = await resp.Content.ReadAsStringAsync();
+            return json.Contains("\"Status\":0", StringComparison.Ordinal)
+                && json.Contains("\"Answer\":[", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task LimpiarCacheDnsWindowsAsync()
+    {
+        try
+        {
+            await EjecutarProcesoAsync("ipconfig.exe", "/flushdns");
+        }
+        catch { }
     }
 
     public static async Task<(bool Ok, string Mensaje)> ApagarAsync(IProgress<string> progreso)

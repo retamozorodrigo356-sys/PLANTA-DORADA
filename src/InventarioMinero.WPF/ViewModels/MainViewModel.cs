@@ -37,6 +37,9 @@ public partial class MainViewModel : ObservableObject
     private bool _dockerActivo;
 
     [ObservableProperty]
+    private bool _dockerEnlaceVerificado;
+
+    [ObservableProperty]
     private bool _dockerOcupado;
 
     [ObservableProperty]
@@ -50,11 +53,11 @@ public partial class MainViewModel : ObservableObject
 
     public string TextoBotonHeaderDocker => DockerOcupado
         ? "Docker..."
-        : (DockerActivo ? "Web Activa (Link)" : "Acceso Web (Docker)");
+        : (DockerActivo ? (DockerEnlaceVerificado ? "Web Activa (Link)" : "Web Local (DNS...)") : "Acceso Web (Docker)");
 
     public string TextoBadgeEstadoDocker => DockerOcupado
         ? "● PROCESANDO..."
-        : (DockerActivo ? "● EN LÍNEA" : "● APAGADO");
+        : (DockerActivo ? (DockerEnlaceVerificado ? "● EN LÍNEA (VERIFICADO)" : "● SOLO LOCAL (DNS PENDIENTE)") : "● APAGADO");
 
     public bool TieneUrlDocker => !string.IsNullOrWhiteSpace(DockerUrlPublica);
     public bool MostrarBotonEncenderDocker => !DockerActivo;
@@ -65,6 +68,12 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(TextoBotonHeaderDocker));
         OnPropertyChanged(nameof(TextoBadgeEstadoDocker));
         OnPropertyChanged(nameof(MostrarBotonEncenderDocker));
+    }
+
+    partial void OnDockerEnlaceVerificadoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(TextoBotonHeaderDocker));
+        OnPropertyChanged(nameof(TextoBadgeEstadoDocker));
     }
 
     partial void OnDockerOcupadoChanged(bool value)
@@ -320,20 +329,24 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RefrescarEstadoDockerAsync()
     {
+        if (DockerOcupado) return;
+        DockerOcupado = true;
         try
         {
+            DockerMensajeEstado = "Verificando contenedor local y DNS público de Cloudflare...";
             var estado = await DockerWebService.ObtenerEstadoAsync();
             DockerActivo = estado.Activo;
+            DockerEnlaceVerificado = estado.EnlaceVerificado;
             DockerUrlPublica = estado.UrlPublica ?? string.Empty;
-            if (!DockerOcupado)
-            {
-                DockerMensajeEstado = estado.Detalle;
-            }
+            DockerMensajeEstado = estado.Detalle;
         }
         catch (Exception ex)
         {
-            if (!DockerOcupado)
-                DockerMensajeEstado = $"No se pudo consultar el estado de Docker: {ex.Message}";
+            DockerMensajeEstado = $"No se pudo consultar el estado de Docker: {ex.Message}";
+        }
+        finally
+        {
+            DockerOcupado = false;
         }
     }
 
@@ -342,11 +355,13 @@ public partial class MainViewModel : ObservableObject
     {
         if (DockerOcupado) return;
         DockerOcupado = true;
+        DockerEnlaceVerificado = false;
         try
         {
             var progreso = new Progress<string>(msg => DockerMensajeEstado = msg);
             var resultado = await DockerWebService.EncenderAsync(progreso);
             DockerActivo = resultado.Ok;
+            DockerEnlaceVerificado = resultado.EnlaceVerificado;
             DockerUrlPublica = resultado.UrlPublica ?? string.Empty;
             DockerMensajeEstado = resultado.Mensaje;
 
@@ -387,6 +402,7 @@ public partial class MainViewModel : ObservableObject
             if (resultado.Ok)
             {
                 DockerActivo = false;
+                DockerEnlaceVerificado = false;
                 DockerUrlPublica = string.Empty;
             }
             DockerMensajeEstado = resultado.Mensaje;
@@ -454,6 +470,19 @@ public partial class MainViewModel : ObservableObject
         try
         {
             Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            DockerMensajeEstado = $"No se pudo abrir el navegador: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void AbrirLocalDocker()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = DockerWebService.LocalWebUrl, UseShellExecute = true });
         }
         catch (Exception ex)
         {

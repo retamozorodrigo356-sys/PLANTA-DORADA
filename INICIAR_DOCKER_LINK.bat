@@ -88,10 +88,23 @@ powershell -NoProfile -Command ^
   "} " ^
   "$pubOk = $false; " ^
   "if ($url) { " ^
-  "  Write-Host '      Esperando propagacion DNS y verificando HTTPS...' -ForegroundColor Gray; " ^
-  "  for ($i = 0; $i -lt 18; $i++) { " ^
-  "    try { $rp = Invoke-WebRequest -Uri ($url + '/health') -UseBasicParsing -TimeoutSec 4; if ($rp.StatusCode -eq 200) { $pubOk = $true; break } } catch {} " ^
+  "  $dnsHost = ([Uri]$url).Host; " ^
+  "  $dnsReady = $false; " ^
+  "  Write-Host '      Esperando publicacion DNS en Cloudflare (sin tocar cache local)...' -ForegroundColor Gray; " ^
+  "  for ($i = 0; $i -lt 30; $i++) { " ^
+  "    try { " ^
+  "      $doh = Invoke-RestMethod -Uri ('https://cloudflare-dns.com/dns-query?name=' + $dnsHost + '&type=A') -Headers @{ Accept = 'application/dns-json' } -TimeoutSec 5; " ^
+  "      if ($doh.Status -eq 0 -and $doh.Answer) { $dnsReady = $true; break } " ^
+  "    } catch {} " ^
+  "    Start-Sleep -Seconds 3; " ^
+  "  } " ^
+  "  if ($dnsReady) { " ^
   "    Start-Sleep -Seconds 2; " ^
+  "    for ($j = 0; $j -lt 10; $j++) { " ^
+  "      ipconfig /flushdns | Out-Null; " ^
+  "      try { $rp = Invoke-WebRequest -Uri ($url + '/health') -UseBasicParsing -TimeoutSec 4; if ($rp.StatusCode -eq 200) { $pubOk = $true; break } } catch {} " ^
+  "      Start-Sleep -Seconds 3; " ^
+  "    } " ^
   "  } " ^
   "} " ^
   "Write-Host ''; " ^

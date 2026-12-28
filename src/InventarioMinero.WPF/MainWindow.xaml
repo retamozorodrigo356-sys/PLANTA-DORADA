@@ -819,6 +819,10 @@
                                         <Setter Property="BorderThickness" Value="1"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding DockerActivo}" Value="True">
+                                                <Setter Property="Background" Value="#26F39C12"/>
+                                                <Setter Property="BorderBrush" Value="#F39C12"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding DockerEnlaceVerificado}" Value="True">
                                                 <Setter Property="Background" Value="#222ECC71"/>
                                                 <Setter Property="BorderBrush" Value="#2ECC71"/>
                                             </DataTrigger>
@@ -835,6 +839,9 @@
                                             <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding DockerActivo}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushWarning}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DockerEnlaceVerificado}" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource BrushSuccess}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding DockerOcupado}" Value="True">
@@ -896,10 +903,27 @@
                             CornerRadius="8"
                             Padding="12,9"
                             Margin="0,0,0,18">
-                        <TextBlock Text="Acceso local en esta PC: http://localhost:8080  •  Todo registro hecho en la web se guarda directamente en el SQL Server de esta computadora."
-                                   FontSize="11.5"
-                                   Foreground="{DynamicResource BrushTextSecondary}"
-                                   TextWrapping="Wrap"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Acceso local en esta PC: http://localhost:8080  •  Todo registro hecho en la web se guarda directamente en el SQL Server de esta computadora."
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"/>
+                            <Button Grid.Column="2"
+                                    Style="{DynamicResource DarkSecondaryButtonStyle}"
+                                    Command="{Binding AbrirLocalDockerCommand}"
+                                    IsEnabled="{Binding DockerActivo}"
+                                    Content="Abrir Local (:8080)"
+                                    Padding="10,6"
+                                    FontSize="11.5"
+                                    VerticalAlignment="Center"/>
+                        </Grid>
                     </Border>
 
                     <!-- Acciones principales -->
