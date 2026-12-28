@@ -1,0 +1,518 @@
+@page "/"
+@inject IServiceScopeFactory ScopeFactory
+@inject UserSessionService Session
+@inject IJSRuntime JS
+
+@if (!Session.EstaAutenticado)
+{
+    <!-- ══ CLON EXACTO DE LoginWindow.xaml (880x540 DOS COLUMNAS) ══ -->
+    <div class="login-screen">
+        <div class="login-window-card">
+            <!-- PANEL IZQUIERDO: BRANDING MINERO -->
+            <div class="login-left-panel">
+                <div>
+                    <div class="login-lan-pill">
+                        <span style="width:8px;height:8px;border-radius:50%;background:var(--gold-bright);display:inline-block;"></span>
+                        <span>SISTEMA CENTRAL LAN</span>
+                    </div>
+                </div>
+
+                <div style="margin:28px 0;">
+                    <div class="login-logo-box">
+                        <svg width="44" height="44" viewBox="0 0 24 24" fill="var(--gold-bright)">
+                            <path d="M14.7,6.3L13.3,4.9C13,4.6,12.4,4.7,12.1,5.1L10.7,7L7,10.7C6.6,11.1,6.6,11.7,7,12.1l1.4,1.4l-6.7,6.7c-0.4,0.4-0.4,1,0,1.4l1.4,1.4c0.4,0.4,1,0.4,1.4,0l6.7-6.7l1.4,1.4c0.4,0.4,1,0.4,1.4,0l3.7-3.7l1.9-1.4c0.4-0.3,0.5-0.9,0.2-1.2L14.7,6.3z M20.7,2.3c-2.3-1.2-5.1-0.7-6.9,1.1l2.4,2.4l3.1-0.7l0.7-3.1C20.3,2.1,20.5,2.2,20.7,2.3z" />
+                        </svg>
+                    </div>
+
+                    <div style="font-size:15px;font-weight:600;color:var(--text-secondary);">PLANTA MINERA</div>
+                    <div style="font-size:30px;font-weight:700;color:var(--gold-bright);margin:2px 0 12px;">DORADO S.A.</div>
+                    <div style="font-size:13px;color:var(--text-secondary);line-height:1.45;">
+                        Control Integral de Almacén, Herramientas, EPPs y Despacho en Mina
+                    </div>
+                </div>
+
+                <div class="login-server-box">
+                    <span class="dot-online" style="width:10px;height:10px;"></span>
+                    <span>Planta Minera LAN • SQL Server Activo</span>
+                </div>
+            </div>
+
+            <!-- PANEL DERECHO: FORMULARIO DE ACCESO -->
+            <div class="login-right-panel">
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="AlternarTema" title="Cambiar Modo Día / Noche">
+                        <MonoIcon Name="@(EsModoDia ? "moon" : "sun")" Size="14" />
+                        <span>@(EsModoDia ? "Modo Noche" : "Modo Día")</span>
+                    </button>
+                </div>
+
+                <div style="margin:auto 0;padding:12px 0;">
+                    <div style="font-size:24px;font-weight:700;color:var(--text-primary);margin-bottom:6px;">Iniciar Sesión</div>
+                    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:24px;">
+                        Ingrese sus credenciales para acceder a la estación de trabajo
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(LoginError))
+                    {
+                        <div class="alert alert-danger" style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+                            <MonoIcon Name="warning" Size="16" />
+                            <span>@LoginError</span>
+                        </div>
+                    }
+
+                    <label class="form-label" style="margin-bottom:8px;">USUARIO</label>
+                    <input class="input" style="margin-bottom:18px;padding:10px 14px;" @bind="LoginUsuario" @bind:event="oninput" />
+
+                    <label class="form-label" style="margin-bottom:8px;">CONTRASEÑA</label>
+                    <input type="password" class="input" style="margin-bottom:16px;padding:10px 14px;" @bind="LoginPassword" @bind:event="oninput" @onkeydown="OnLoginKeyDown" />
+
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary);cursor:pointer;margin-bottom:24px;">
+                        <input type="checkbox" @bind="RecordarUsuario" style="accent-color:var(--gold-bright);width:16px;height:16px;" />
+                        <span>Recordar mi usuario en esta terminal</span>
+                    </label>
+
+                    <button class="btn btn-gold" style="width:100%;height:46px;font-size:14px;" disabled="@LoginCargando" @onclick="IniciarSesionAsync">
+                        @(LoginCargando ? "Conectando y validando..." : "INGRESAR AL SISTEMA")
+                    </button>
+                </div>
+
+                <div style="font-size:11px;color:var(--text-muted);text-align:center;">
+                    Dorado S.A. © 2026 • Acceso seguro con encriptación BCrypt
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <!-- ══ CLON EXACTO DE MainWindow.xaml ══ -->
+    <div class="app-shell">
+        <!-- HEADER SUPERIOR -->
+        <header class="top-header no-print">
+            <div class="brand-group">
+                <div class="brand-logo">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--gold-bright)">
+                        <path d="M14.7,6.3L13.3,4.9C13,4.6,12.4,4.7,12.1,5.1L10.7,7L7,10.7C6.6,11.1,6.6,11.7,7,12.1l1.4,1.4l-6.7,6.7c-0.4,0.4-0.4,1,0,1.4l1.4,1.4c0.4,0.4,1,0.4,1.4,0l6.7-6.7l1.4,1.4c0.4,0.4,1,0.4,1.4,0l3.7-3.7l1.9-1.4c0.4-0.3,0.5-0.9,0.2-1.2L14.7,6.3z M20.7,2.3c-2.3-1.2-5.1-0.7-6.9,1.1l2.4,2.4l3.1-0.7l0.7-3.1C20.3,2.1,20.5,2.2,20.7,2.3z" />
+                    </svg>
+                </div>
+                <div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <span style="font-size:11px;font-weight:600;color:var(--text-secondary);">PLANTA MINERA</span>
+                        <span class="brand-tag">DORADO S.A.</span>
+                    </div>
+                    <div style="font-size:14px;font-weight:700;color:var(--text-primary);">SISTEMA DE CONTROL DE INVENTARIO Y DESPACHO</div>
+                </div>
+            </div>
+
+            <div class="header-controls">
+                <button class="btn btn-secondary" style="padding:6px 12px;font-size:12px;margin-right:10px;" @onclick="AlternarTema" title="Cambiar entre Modo Día (claro) y Modo Noche (oscuro)">
+                    <MonoIcon Name="@(EsModoDia ? "moon" : "sun")" Size="14" />
+                    <span>@(EsModoDia ? "Modo Noche" : "Modo Día")</span>
+                </button>
+
+                <div class="status-chip">
+                    <span class="dot-online"></span>
+                    <span>Terminal Activa (Red 4 PCs)</span>
+                </div>
+
+                <div class="avatar-circle">A</div>
+
+                <div style="margin-right:18px;">
+                    <div style="font-size:13px;font-weight:600;color:var(--text-primary);">@Session.NombreCompleto</div>
+                    <span class="brand-tag" style="margin-top:2px;">@Session.RolNombre</span>
+                </div>
+
+                <button class="chrome-logout-btn" title="Cerrar Sesión" @onclick="CerrarSesion">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9,3 L5,3 C3.89,3 3,3.89 3,5 L3,19 C3,20.1 3.89,21 5,21 L9,21 M16,17 L21,12 L16,7 M21,12 L9,12" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- CUERPO PRINCIPAL: SIDEBAR + VISTAS DINÁMICAS -->
+        <div class="body-grid">
+            <aside class="sidebar no-print">
+                <!-- SECCIÓN 1: PRIORIDAD ALTA - DESPACHO DIARIO EN PAÑOL -->
+                <div class="sidebar-priority">
+                    <div style="display:flex;align-items:center;gap:6px;margin:2px 6px 8px;color:var(--gold-bright);">
+                        <MonoIcon Name="bolt" Size="13" />
+                        <span style="font-size:11px;font-weight:700;">DESPACHO DIARIO • PAÑOL</span>
+                    </div>
+
+                    <button class="priority-btn @(SeccionActual == "Asignaciones" ? "active" : "")"
+                            title="Préstamos, retorno y custodia de herramientas a trabajadores"
+                            @onclick='() => NavegarAsync("Asignaciones")'>
+                        <span style="color:var(--gold-bright);display:flex;"><MonoIcon Name="wrench" Size="18" /></span>
+                        <div style="min-width:0;overflow:hidden;">
+                            <div style="font-size:13px;font-weight:700;color:var(--gold-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Préstamos de Herramientas</div>
+                            <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Retornos, pañol y custodia</div>
+                        </div>
+                    </button>
+
+                    <button class="priority-btn @(SeccionActual == "EntregasEPP" ? "active" : "")"
+                            title="Entrega y dotación de equipos de seguridad con cargo a mineros"
+                            @onclick='() => NavegarAsync("EntregasEPP")'>
+                        <span style="color:var(--gold-bright);display:flex;"><MonoIcon Name="shield" Size="18" /></span>
+                        <div style="min-width:0;overflow:hidden;">
+                            <div style="font-size:13px;font-weight:700;color:var(--gold-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Dotación de EPP</div>
+                            <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Despacho y entrega de actas</div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- SECCIÓN 2: INVENTARIO Y KÁRDEX -->
+                <div class="nav-section-title">INVENTARIO Y KÁRDEX</div>
+
+                <button class="nav-btn @(SeccionActual == "Dashboard" ? "active" : "")" @onclick='() => NavegarAsync("Dashboard")'>
+                    <MonoIcon Name="dashboard" Size="16" /><span>Dashboard General</span>
+                </button>
+                <button class="nav-btn @(SeccionActual == "Herramientas" ? "active" : "")" @onclick='() => NavegarAsync("Herramientas")'>
+                    <MonoIcon Name="tools" Size="16" /><span>Herramientas y Stock</span>
+                </button>
+                <button class="nav-btn @(SeccionActual == "EPP" ? "active" : "")" @onclick='() => NavegarAsync("EPP")'>
+                    <MonoIcon Name="vest" Size="16" /><span>EPP y Existencias</span>
+                </button>
+                <button class="nav-btn @(SeccionActual == "Movimientos" ? "active" : "")" @onclick='() => NavegarAsync("Movimientos")'>
+                    <MonoIcon Name="sync" Size="16" /><span>Movimientos y Kárdex</span>
+                </button>
+                <button class="nav-btn @(SeccionActual == "Requerimientos" ? "active" : "")" @onclick='() => NavegarAsync("Requerimientos")'>
+                    <MonoIcon Name="clipboard" Size="16" /><span>Requerimientos de Compra</span>
+                </button>
+
+                <!-- SECCIÓN 3: ADMINISTRACIÓN Y ACCESOS -->
+                @if (Session.PuedeVerPersonal || Session.PuedeVerUsuarios)
+                {
+                    <div style="margin-top:14px;">
+                        <div class="nav-section-title">ADMINISTRACIÓN Y ACCESOS</div>
+                        @if (Session.PuedeVerPersonal)
+                        {
+                            <button class="nav-btn @(SeccionActual == "Empleados" ? "active" : "")" @onclick='() => NavegarAsync("Empleados")'>
+                                <MonoIcon Name="worker" Size="16" /><span>Personal y Cargos</span>
+                            </button>
+                        }
+                        @if (Session.PuedeVerUsuarios)
+                        {
+                            <button class="nav-btn @(SeccionActual == "Usuarios" ? "active" : "")" @onclick='() => NavegarAsync("Usuarios")'>
+                                <MonoIcon Name="lock" Size="16" /><span>Usuarios y Accesos</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </aside>
+
+            <main class="main-content">
+                @if (!string.IsNullOrEmpty(AlertaPermiso))
+                {
+                    <div class="alert alert-warning">@AlertaPermiso</div>
+                }
+
+                @if (SeccionActual == "Dashboard")
+                {
+                    <!-- Banner de bienvenida (idéntico a MainWindow.xaml) -->
+                    <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:20px 24px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                        <div>
+                            <div style="font-size:20px;font-weight:700;color:var(--text-primary);margin-bottom:6px;">
+                                Panel de Control • Planta Minera Dorado S.A.
+                            </div>
+                            <div style="font-size:13px;color:var(--text-secondary);">
+                                Sistema de almacén centralizado: atención en ventanilla, préstamos en mina y control de stock.
+                            </div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <div style="background:var(--gold-subtle);border:1px solid var(--gold-bright);border-radius:8px;padding:8px 14px;font-size:12px;font-weight:600;color:var(--gold-bright);display:flex;align-items:center;gap:6px;">
+                                <span>Módulos de Planta Listos</span>
+                                <MonoIcon Name="check" Size="14" />
+                            </div>
+                            <button class="btn btn-secondary" style="padding:6px 10px;" title="Actualizar métricas en tiempo real" @onclick="CargarDashboardAsync">
+                                <MonoIcon Name="sync" Size="14" /><span>Actualizar</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN 1: HERO CARDS DE PAÑOL -->
+                    <div class="hero-grid">
+                        <!-- Hero Card 1 -->
+                        <div style="background:var(--bg-card);border:1.5px solid var(--gold-bright);border-radius:12px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;">
+                            <div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                                    <div style="display:flex;align-items:center;gap:10px;color:var(--text-primary);">
+                                        <MonoIcon Name="wrench" Size="20" />
+                                        <span style="font-size:17px;font-weight:700;">Préstamos de Herramientas</span>
+                                    </div>
+                                    <span style="background:var(--gold-subtle);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--gold-bright);display:inline-flex;align-items:center;gap:4px;">
+                                        <MonoIcon Name="bolt" Size="12" /><span>ATENCIÓN DIARIA</span>
+                                    </span>
+                                </div>
+                                <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;line-height:1.45;">
+                                    Gestione la entrega de herramientas al personal de guardia en mina, control de custodia y recepción de devoluciones o pérdidas.
+                                </div>
+                                <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:8px;padding:8px 12px;margin-bottom:16px;font-size:12px;display:flex;align-items:center;gap:6px;">
+                                    <span style="color:var(--text-muted);display:inline-flex;align-items:center;gap:6px;"><MonoIcon Name="tools" Size="14" /> Préstamos activos en mina:</span>
+                                    <strong style="font-size:13px;color:var(--gold-bright);">@DashPrestamosActivos</strong>
+                                    <span style="color:var(--text-secondary);">en custodia del personal</span>
+                                </div>
+                            </div>
+                            <button class="btn btn-gold" style="width:100%;padding:11px 16px;font-size:12.5px;" @onclick='() => NavegarAsync("Asignaciones")'>
+                                ▶ Abrir Préstamos y Devoluciones de Herramientas
+                            </button>
+                        </div>
+
+                        <!-- Hero Card 2 -->
+                        <div style="background:var(--bg-card);border:1.5px solid var(--success);border-radius:12px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;">
+                            <div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                                    <div style="display:flex;align-items:center;gap:10px;color:var(--text-primary);">
+                                        <MonoIcon Name="vest" Size="20" />
+                                        <span style="font-size:17px;font-weight:700;">Dotación y Entrega de EPP</span>
+                                    </div>
+                                    <span style="background:var(--success-subtle);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--success);display:inline-flex;align-items:center;gap:4px;">
+                                        <MonoIcon Name="shield" Size="12" /><span>DESPACHO A MINEROS</span>
+                                    </span>
+                                </div>
+                                <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;line-height:1.45;">
+                                    Despacho de equipos de protección personal (cascos, botas, respiradores, guantes), reposición y actas de entrega firmadas.
+                                </div>
+                                <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:8px;padding:8px 12px;margin-bottom:16px;font-size:12px;display:flex;align-items:center;gap:6px;">
+                                    <span style="color:var(--text-muted);display:inline-flex;align-items:center;gap:6px;"><MonoIcon Name="clipboard" Size="14" /> Entregas realizadas hoy:</span>
+                                    <strong style="font-size:13px;color:var(--success);">@DashEntregasEPPHoy</strong>
+                                    <span style="color:var(--text-secondary);">cargos atendidos en guardia</span>
+                                </div>
+                            </div>
+                            <button class="btn btn-gold" style="width:100%;padding:11px 16px;font-size:12.5px;" @onclick='() => NavegarAsync("EntregasEPP")'>
+                                ▶ Abrir Módulo de Dotación de EPP
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN 2: TARJETAS KPI DE ALMACÉN -->
+                    <div class="kpi-grid-4" style="margin-bottom:22px;">
+                        <div class="kpi-card shadow" style="padding:16px;">
+                            <div class="kpi-title">HERRAMIENTAS</div>
+                            <div class="kpi-value" style="color:var(--gold-bright);">@DashTotalHerramientas Tipos</div>
+                            <div class="kpi-sub" style="font-size:12px;">@DashStockHerramientas.ToString("N0") unidades en stock</div>
+                        </div>
+
+                        <div class="kpi-card shadow" style="padding:16px;">
+                            <div class="kpi-title">EQUIPOS EPP</div>
+                            <div class="kpi-value">@DashTotalEPPs Ítems</div>
+                            <div class="kpi-sub" style="font-size:12px;">@DashStockEPPs.ToString("N0") unidades en almacén</div>
+                        </div>
+
+                        <div class="kpi-card shadow" style="padding:16px;border-color:var(--warning);">
+                            <div class="kpi-title" style="color:var(--warning);">STOCK BAJO O MÍNIMO</div>
+                            <div class="kpi-value" style="color:var(--warning);">@DashStockBajoTotal Ítems</div>
+                            <div class="kpi-sub" style="font-size:12px;">Listos para hoja de compra</div>
+                        </div>
+
+                        <div class="kpi-card shadow" style="padding:16px;">
+                            <div class="kpi-title">TERMINALES ACTIVAS</div>
+                            <div class="kpi-value" style="color:var(--success);">4 PCs</div>
+                            <div class="kpi-sub" style="font-size:12px;">Concurrencia lista</div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN 3: ACCESOS COMPLEMENTARIOS DE INVENTARIO -->
+                    <div class="card">
+                        <div style="font-size:15px;font-weight:700;color:var(--text-primary);margin-bottom:6px;">
+                            Gestión Complementaria de Inventario
+                        </div>
+                        <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:16px;">
+                            Registre ingresos de compra, consumos generales o consulte kárdex físico y órdenes de reposición.
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+                            <button class="btn btn-gold" @onclick='() => NavegarAsync("Movimientos")'><MonoIcon Name="sync" Size="15" /><span>Registrar Movimiento / Kárdex</span></button>
+                            <button class="btn btn-gold" @onclick='() => NavegarAsync("Requerimientos")'><MonoIcon Name="clipboard" Size="15" /><span>Hoja de Requerimiento de Compra</span></button>
+                            <button class="btn btn-secondary" @onclick='() => NavegarAsync("Herramientas")'><MonoIcon Name="tools" Size="15" /><span>Catálogo Herramientas</span></button>
+                            <button class="btn btn-secondary" @onclick='() => NavegarAsync("EPP")'><MonoIcon Name="vest" Size="15" /><span>Catálogo EPP</span></button>
+                        </div>
+                    </div>
+                }
+                else if (SeccionActual == "Asignaciones")
+                {
+                    <AsignacionesModule UsuarioActualId="Session.UsuarioId" />
+                }
+                else if (SeccionActual == "EntregasEPP")
+                {
+                    <EntregasEPPModule UsuarioActualId="Session.UsuarioId" />
+                }
+                else if (SeccionActual == "Herramientas")
+                {
+                    <HerramientasModule />
+                }
+                else if (SeccionActual == "EPP")
+                {
+                    <EPPModule />
+                }
+                else if (SeccionActual == "Movimientos")
+                {
+                    <MovimientosModule UsuarioActualId="Session.UsuarioId" />
+                }
+                else if (SeccionActual == "Requerimientos")
+                {
+                    <RequerimientosModule UsuarioActualId="Session.UsuarioId" />
+                }
+                else if (SeccionActual == "Empleados")
+                {
+                    <EmpleadosModule />
+                }
+                else if (SeccionActual == "Usuarios")
+                {
+                    <UsuariosModule UsuarioActualId="Session.UsuarioId" />
+                }
+            </main>
+        </div>
+
+        <!-- STATUS BAR INFERIOR (idéntico a MainWindow.xaml) -->
+        <footer class="status-footer no-print">
+            <div style="display:flex;align-items:center;gap:6px;">
+                <span class="dot-online" style="width:7px;height:7px;"></span>
+                <span>Base de Datos: SQL Server (LAPTOP-RODRIGO • InventarioMineroDoradoSA)</span>
+            </div>
+            <div>Planta Minera Dorado S.A. • Versión 1.0.0</div>
+        </footer>
+    </div>
+}
+
+@code {
+    private string LoginUsuario = "admin";
+    private string LoginPassword = "";
+    private bool RecordarUsuario = true;
+    private string? LoginError;
+    private bool LoginCargando;
+    private bool EsModoDia;
+
+    private string SeccionActual = "Dashboard";
+    private string? AlertaPermiso;
+
+    private int DashPrestamosActivos;
+    private int DashEntregasEPPHoy;
+    private int DashTotalHerramientas;
+    private decimal DashStockHerramientas;
+    private int DashTotalEPPs;
+    private decimal DashStockEPPs;
+    private int DashStockBajoTotal;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var saved = await JS.InvokeAsync<string>("doradoTheme.init");
+                EsModoDia = saved == "light";
+                StateHasChanged();
+            }
+            catch { }
+        }
+    }
+
+    private async Task AlternarTema()
+    {
+        EsModoDia = !EsModoDia;
+        try
+        {
+            await JS.InvokeVoidAsync("doradoTheme.set", EsModoDia ? "light" : "dark");
+        }
+        catch { }
+    }
+
+    private async Task OnLoginKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await IniciarSesionAsync();
+    }
+
+    private async Task IniciarSesionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LoginUsuario))
+        {
+            LoginError = "Ingrese su nombre de usuario.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(LoginPassword))
+        {
+            LoginError = "Ingrese su contraseña de acceso.";
+            return;
+        }
+
+        LoginCargando = true;
+        LoginError = null;
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var svc = scope.ServiceProvider.GetRequiredService<IUsuarioService>();
+            var (exito, usuario, mensaje) = await svc.AutenticarAsync(LoginUsuario.Trim(), LoginPassword);
+            if (!exito || usuario == null)
+            {
+                LoginError = mensaje;
+                return;
+            }
+
+            LoginPassword = "";
+            Session.IniciarSesion(usuario);
+            SeccionActual = "Dashboard";
+            await CargarDashboardAsync();
+        }
+        catch (Exception ex)
+        {
+            LoginError = $"Error al conectar con la base de datos: {ex.Message}";
+        }
+        finally
+        {
+            LoginCargando = false;
+        }
+    }
+
+    private async Task NavegarAsync(string destino)
+    {
+        AlertaPermiso = null;
+        if (destino == "Usuarios" && !Session.PuedeVerUsuarios)
+        {
+            AlertaPermiso = "Acceso Restringido: El módulo de Usuarios y Accesos está reservado únicamente para el Administrador de Planta.";
+            return;
+        }
+        if (destino == "Empleados" && !Session.PuedeVerPersonal)
+        {
+            AlertaPermiso = "Acceso Restringido: El módulo de Personal y Cargos está reservado para Administración y Supervisión.";
+            return;
+        }
+
+        SeccionActual = destino;
+        if (destino == "Dashboard")
+        {
+            await CargarDashboardAsync();
+        }
+    }
+
+    private async Task CargarDashboardAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var hSvc = scope.ServiceProvider.GetRequiredService<IHerramientaService>();
+        var eSvc = scope.ServiceProvider.GetRequiredService<IEPPService>();
+        var aSvc = scope.ServiceProvider.GetRequiredService<IAsignacionService>();
+        var entSvc = scope.ServiceProvider.GetRequiredService<IEntregaEPPService>();
+
+        var herramientas = (await hSvc.GetTodasAsync()).ToList();
+        DashTotalHerramientas = herramientas.Count;
+        DashStockHerramientas = herramientas.Sum(h => h.Stock?.CantidadActual ?? 0);
+        int hBajo = herramientas.Count(h => h.Stock != null && (h.Stock.CantidadActual - h.Stock.CantidadReservada) <= h.StockMinimo);
+
+        var epps = (await eSvc.GetTodosAsync()).ToList();
+        DashTotalEPPs = epps.Count;
+        DashStockEPPs = epps.Sum(e => e.StockActual);
+        int eBajo = epps.Count(e => e.StockActual <= e.StockMinimo);
+
+        DashStockBajoTotal = hBajo + eBajo;
+
+        var asigs = await aSvc.GetTodasAsync();
+        DashPrestamosActivos = asigs.Count(a => a.Estado == EstadoAsignacion.Activo);
+
+        var entregasHoy = await entSvc.GetTodasAsync(DateTime.Today, DateTime.Today.AddDays(1).AddTicks(-1));
+        DashEntregasEPPHoy = entregasHoy.Count();
+    }
+
+    private void CerrarSesion()
+    {
+        Session.CerrarSesion();
+    }
+}

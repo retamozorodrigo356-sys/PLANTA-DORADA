@@ -1,0 +1,103 @@
+@* Íconos vectoriales monocromáticos (heredan currentColor igual que Segoe UI Symbol en WPF) *@
+<svg width="@Size" height="@Size" viewBox="0 0 24 24" fill="none"
+     style="display:inline-block;vertical-align:middle;flex-shrink:0;@Style" aria-hidden="true">
+    @switch (Name)
+    {
+        case "bolt":
+            <path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z" fill="currentColor" />
+            break;
+        case "wrench":
+            <path d="M22.7 19L13.6 9.9C14.5 7.6 14 4.9 12.1 3C10.1 1 7.1 0.6 4.7 1.7L9 6L6 9L1.6 4.7C0.4 7.1 0.9 10.1 2.9 12.1C4.8 14 7.5 14.5 9.8 13.6L18.9 22.7C19.3 23.1 19.9 23.1 20.3 22.7L22.6 20.4C23.1 20 23.1 19.3 22.7 19ZM20 20.6L18.6 19.2L19.3 18.5L20.7 19.9L20 20.6Z" fill="currentColor" />
+            break;
+        case "shield":
+            <path d="M12 2L4 5.4V11.2C4 16.5 7.4 21.3 12 22.6C16.6 21.3 20 16.5 20 11.2V5.4L12 2ZM12 4.2L18 6.8V11.2C18 15.3 15.4 19.1 12 20.4V4.2Z" fill="currentColor" />
+            break;
+        case "dashboard":
+            <path d="M4 3H20C20.6 3 21 3.4 21 4V8H3V4C3 3.4 3.4 3 4 3ZM3 10H21V20C21 20.6 20.6 21 20 21H4C3.4 21 3 20.6 3 20V10ZM9 12V15H15V12H9Z" fill="currentColor" />
+            break;
+        case "tools":
+            <path d="M14.7 6.3L13.3 4.9C13 4.6 12.4 4.7 12.1 5.1L10.7 7L7 10.7C6.6 11.1 6.6 11.7 7 12.1L8.4 13.5L1.7 20.2C1.3 20.6 1.3 21.2 1.7 21.6L3.1 23C3.5 23.4 4.1 23.4 4.5 23L11.2 16.3L12.6 17.7C13 18.1 13.6 18.1 14 17.7L17.7 14L19.6 12.6C20 12.3 20.1 11.7 19.8 11.4L14.7 6.3ZM21.7 3.7L20.3 2.3L16.5 6.1L17.9 7.5L21.7 3.7ZM4.9 2.3L2.3 4.9L6.8 9.4L8.2 8L4.9 2.3Z" fill="currentColor" />
+            break;
+        case "vest":
+            <path d="M8 2L5 4.5V9L4 11V21C4 21.6 4.4 22 5 22H11V11L8 5V2ZM16 2V5L13 11V22H19C19.6 22 20 21.6 20 21V11L19 9V4.5L16 2ZM6 14H10V16H6V14ZM14 14H18V16H14V14ZM6 18H10V19.5H6V18ZM14 18H18V19.5H14V18Z" fill="currentColor" />
+            break;
+        case "sync":
+            <rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="2" />
+            <path d="M16 10.5C15.3 8.5 13.2 7.3 11 7.8C9.6 8.1 8.5 9.1 8 10.4M8 7.5V10.5H11M8 13.5C8.7 15.5 10.8 16.7 13 16.2C14.4 15.9 15.5 14.9 16 13.6M16 16.5V13.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            break;
+        case "clipboard":
+            <path d="M9 2C8.4 2 8 2.4 8 3H6C4.9 3 4 3.9 4 5V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V5C20 3.9 19.1 3 18 3H16C16 2.4 15.6 2 15 2H9ZM9.5 3.5H14.5V5H9.5V3.5ZM6 5H8V6.5H16V5H18V20H6V5ZM8 9.5H16V11H8V9.5ZM8 13H16V14.5H8V13ZM8 16.5H13V18H8V16.5Z" fill="currentColor" />
+            break;
+        case "worker":
+            <path d="M12 2C8.7 2 6 4.4 5.6 7.5H4.5C4 7.5 3.5 8 3.5 8.5C3.5 9 4 9.5 4.5 9.5H19.5C20 9.5 20.5 9 20.5 8.5C20.5 8 20 7.5 19.5 7.5H18.4C18 4.4 15.3 2 12 2ZM11 4H13V7.5H11V4ZM8 10.5C8.3 12.8 10 14.5 12 14.5C14 14.5 15.7 12.8 16 10.5H8ZM12 16C7.8 16 4 18.1 4 21V22H20V21C20 18.1 16.2 16 12 16Z" fill="currentColor" />
+            break;
+        case "lock":
+            <path d="M10 3C7.8 3 6 4.8 6 7V10H5C3.9 10 3 10.9 3 12V20C3 21.1 3.9 22 5 22H15C16.1 22 17 21.1 17 20V12C17 10.9 16.1 10 15 10H14V7C14 4.8 12.2 3 10 3ZM10 5C11.1 5 12 5.9 12 7V10H8V7C8 5.9 8.9 5 10 5ZM10 14C10.8 14 11.5 14.7 11.5 15.5C11.5 16.1 11.1 16.6 10.6 16.9V19H9.4V16.9C8.9 16.6 8.5 16.1 8.5 15.5C8.5 14.7 9.2 14 10 14ZM19.5 7C18.1 7 17 8.1 17 9.5C17 10.6 17.7 11.5 18.7 11.8V18H20.3V16.5H22V14.8H20.3V11.8C21.3 11.5 22 10.6 22 9.5C22 8.1 20.9 7 19.5 7Z" fill="currentColor" />
+            break;
+        case "users":
+            <path d="M9 4C6.8 4 5 5.8 5 8C5 10.2 6.8 12 9 12C11.2 12 13 10.2 13 8C13 5.8 11.2 4 9 4ZM16.5 5.5C15 5.5 13.8 6.7 13.8 8.2C13.8 9.7 15 11 16.5 11C18 11 19.2 9.7 19.2 8.2C19.2 6.7 18 5.5 16.5 5.5ZM9 14C5.3 14 2 15.9 2 18.8V20H16V18.8C16 15.9 12.7 14 9 14ZM16.5 13.5C15.7 13.5 14.8 13.7 14.1 14C15.8 15 17 16.5 17.3 18.5H22V17.6C22 15.3 19.5 13.5 16.5 13.5Z" fill="currentColor" />
+            break;
+        case "box":
+            <path d="M12 2L3 6.5V17.5L12 22L21 17.5V6.5L12 2ZM12 4.2L18.5 7.5L12 10.8L5.5 7.5L12 4.2ZM5 9.4L11 12.4V19.3L5 16.3V9.4ZM13 19.3V12.4L19 9.4V16.3L13 19.3Z" fill="currentColor" />
+            break;
+        case "check":
+            <rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="2" />
+            <path d="M7.5 12.5L10.5 15.5L16.5 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            break;
+        case "warning":
+            <path d="M12 3L2 20H22L12 3ZM11 10H13V14.5H11V10ZM11 16.2H13V18H11V16.2Z" fill="currentColor" />
+            break;
+        case "clock":
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" />
+            <path d="M12 7V12.5L15.5 14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            break;
+        case "search":
+            <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" />
+            <path d="M15.5 15.5L20.5 20.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            break;
+        case "tag":
+            <path d="M3 12.4V4H11.4L20.6 13.2L12.2 21.6L3 12.4ZM7.5 6.5C6.7 6.5 6 7.2 6 8C6 8.8 6.7 9.5 7.5 9.5C8.3 9.5 9 8.8 9 8C9 7.2 8.3 6.5 7.5 6.5Z" fill="currentColor" />
+            break;
+        case "plus":
+            <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            break;
+        case "edit":
+            <path d="M16.5 3.5L20.5 7.5L7.5 20.5H3.5V16.5L16.5 3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
+            break;
+        case "print":
+            <path d="M7 3H17V7H7V3ZM5 8H19C20.1 8 21 8.9 21 10V16H17V21H7V16H3V10C3 8.9 3.9 8 5 8ZM9 14V19H15V14H9ZM18 11.5C18.6 11.5 19 11.1 19 10.5C19 9.9 18.6 9.5 18 9.5C17.4 9.5 17 9.9 17 10.5C17 11.1 17.4 11.5 18 11.5Z" fill="currentColor" />
+            break;
+        case "save":
+            <path d="M5 3H16.2L20 6.8V19C20 20.1 19.1 21 18 21H5C3.9 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3ZM7 5V9H15V5H7ZM11.5 13C10.1 13 9 14.1 9 15.5C9 16.9 10.1 18 11.5 18C12.9 18 14 16.9 14 15.5C14 14.1 12.9 13 11.5 13Z" fill="currentColor" />
+            break;
+        case "key":
+            <path d="M14.5 4C11.5 4 9 6.5 9 9.5C9 10.3 9.2 11 9.5 11.7L3 18.2V21H6.5V19H8.5V17H10.5L12.3 15.2C13 15.5 13.7 15.7 14.5 15.7C17.5 15.7 20 13.2 20 9.8C20 6.5 17.5 4 14.5 4ZM15.5 7.5C16.3 7.5 17 8.2 17 9C17 9.8 16.3 10.5 15.5 10.5C14.7 10.5 14 9.8 14 9C14 8.2 14.7 7.5 15.5 7.5Z" fill="currentColor" />
+            break;
+        case "sun":
+            <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.9" />
+            <path d="M12 2V4.5M12 19.5V22M2 12H4.5M19.5 12H22M4.9 4.9L6.7 6.7M17.3 17.3L19.1 19.1M19.1 4.9L17.3 6.7M6.7 17.3L4.9 19.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+            break;
+        case "moon":
+            <path d="M20.5 14.5C19.3 15.1 17.9 15.5 16.5 15.5C11.8 15.5 8 11.7 8 7C8 5.6 8.4 4.2 9 3C5.4 4.2 3 7.6 3 11.7C3 16.8 7.2 21 12.3 21C16.4 21 19.8 18.6 20.5 14.5Z" fill="currentColor" />
+            break;
+        case "star":
+            <path d="M12 2.5L14.9 8.4L21.5 9.3L16.7 13.9L17.8 20.5L12 17.4L6.2 20.5L7.3 13.9L2.5 9.3L9.1 8.4L12 2.5Z" fill="currentColor" />
+            break;
+        case "return":
+            <path d="M9 14L4 9L9 4M4 9H15C18.3 9 21 11.7 21 15C21 17.2 19.8 19.1 18 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            break;
+        case "file":
+            <path d="M6 2H14L19 7V20C19 21.1 18.1 22 17 22H6C4.9 22 4 21.1 4 20V4C4 2.9 4.9 2 6 2ZM13 3.5V8H17.5L13 3.5ZM7 12H16V13.5H7V12ZM7 15.5H16V17H7V15.5Z" fill="currentColor" />
+            break;
+        case "ban":
+            <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2" />
+            <path d="M6.2 6.2L17.8 17.8" stroke="currentColor" stroke-width="2" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter] public string Name { get; set; } = "box";
+    [Parameter] public int Size { get; set; } = 16;
+    [Parameter] public string? Style { get; set; }
+}

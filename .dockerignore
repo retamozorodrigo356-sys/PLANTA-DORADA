@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/.vs/
+.git/
+Ejecutable/
+src/InventarioMinero.WPF/
+*.log
+*.user

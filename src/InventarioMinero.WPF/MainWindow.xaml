@@ -1,0 +1,729 @@
+<Window x:Class="InventarioMinero.WPF.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:InventarioMinero.WPF.ViewModels"
+        xmlns:views="clr-namespace:InventarioMinero.WPF.Views"
+        mc:Ignorable="d"
+        Title="Planta Minera Dorado S.A. - Control de Inventario y Almacén"
+        Height="800" Width="1320"
+        MinHeight="680" MinWidth="1024"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BrushBgDeep}">
+
+    <Window.Resources>
+        <!-- Mapeo MVVM de ViewModels a sus Vistas correspondientes -->
+        <DataTemplate DataType="{x:Type vm:HerramientasViewModel}">
+            <views:HerramientasView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:EPPViewModel}">
+            <views:EPPView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RequerimientosViewModel}">
+            <views:RequerimientosView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MovimientosViewModel}">
+            <views:MovimientosView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AsignacionesViewModel}">
+            <views:AsignacionesView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:EntregasEPPViewModel}">
+            <views:EntregasEPPView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:EmpleadosViewModel}">
+            <views:EmpleadosView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:UsuariosViewModel}">
+            <views:UsuariosView/>
+        </DataTemplate>
+
+        <!-- Estilo para los botones del menú de navegación lateral -->
+        <Style x:Key="SidebarNavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource BrushBgCardHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource BrushGoldSubtle}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrushGoldBright}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Estilo para los botones destacados de Operaciones Diarias (Pañol y EPP) -->
+        <Style x:Key="SidebarPriorityNavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BrushBgInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushGoldBright}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource BrushBgCardHover}"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource BrushGoldBright}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource BrushGoldSubtle}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <!-- Header superior corporativo -->
+            <RowDefinition Height="64"/>
+            <!-- Área principal (Sidebar + Contenido) -->
+            <RowDefinition Height="*"/>
+            <!-- Status Bar inferior -->
+            <RowDefinition Height="30"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <!-- ── HEADER SUPERIOR ── -->
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource BrushBgMain}"
+                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                BorderThickness="0,0,0,1">
+            <Grid Margin="20,0">
+                <Grid.ColumnDefinitions>
+                    <!-- Logo y Nombre de Empresa -->
+                    <ColumnDefinition Width="Auto"/>
+                    <!-- Espaciador -->
+                    <ColumnDefinition Width="*"/>
+                    <!-- Perfil de Usuario y Logout -->
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Logo & Título -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="40" Height="40"
+                            Background="{DynamicResource BrushGoldSubtle}"
+                            BorderBrush="{DynamicResource BrushGoldBright}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Margin="0,0,14,0">
+                        <Viewbox Width="22" Height="22">
+                            <Canvas Width="24" Height="24">
+                                <Path Fill="{DynamicResource BrushGoldBright}"
+                                      Data="M14.7,6.3L13.3,4.9C13,4.6,12.4,4.7,12.1,5.1L10.7,7L7,10.7C6.6,11.1,6.6,11.7,7,12.1l1.4,1.4l-6.7,6.7c-0.4,0.4-0.4,1,0,1.4l1.4,1.4c0.4,0.4,1,0.4,1.4,0l6.7-6.7l1.4,1.4c0.4,0.4,1,0.4,1.4,0l3.7-3.7l1.9-1.4c0.4-0.3,0.5-0.9,0.2-1.2L14.7,6.3z M20.7,2.3c-2.3-1.2-5.1-0.7-6.9,1.1l2.4,2.4l3.1-0.7l0.7-3.1C20.3,2.1,20.5,2.2,20.7,2.3z"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="PLANTA MINERA"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       Margin="0,0,6,0"/>
+                            <Border Background="{DynamicResource BrushGoldSubtle}"
+                                    CornerRadius="4" Padding="6,1">
+                                <TextBlock Text="DORADO S.A."
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushGoldBright}"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="SISTEMA DE CONTROL DE INVENTARIO Y DESPACHO"
+                                   FontSize="14"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushTextPrimary}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Usuario y Controles del Header -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Botón Modo Día / Modo Noche -->
+                    <Button Style="{DynamicResource DarkSecondaryButtonStyle}"
+                            Command="{Binding AlternarTemaCommand}"
+                            Padding="12,6"
+                            FontSize="12"
+                            Margin="0,0,10,0"
+                            ToolTip="Cambiar entre Modo Día (claro) y Modo Noche (oscuro)">
+                        <TextBlock Text="{Binding TextoBotonTema}" FontWeight="SemiBold"/>
+                    </Button>
+
+                    <!-- Chip de estado LAN -->
+                    <Border Background="{DynamicResource BrushBgInput}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,5"
+                            Margin="0,0,16,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource BrushSuccess}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Terminal Activa (Red 4 PCs)"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Avatar / Inicial -->
+                    <Border Width="38" Height="38"
+                            Background="{DynamicResource BrushGoldSubtle}"
+                            BorderBrush="{DynamicResource BrushGoldBright}"
+                            BorderThickness="1"
+                            CornerRadius="19"
+                            Margin="0,0,10,0">
+                        <TextBlock Text="A"
+                                   FontWeight="Bold"
+                                   FontSize="15"
+                                   Foreground="{DynamicResource BrushGoldBright}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Nombre y Rol -->
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                        <TextBlock Text="{Binding NombreCompleto}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource BrushTextPrimary}"/>
+                        <Border Background="{DynamicResource BrushGoldSubtle}"
+                                CornerRadius="4"
+                                HorizontalAlignment="Left"
+                                Padding="6,1"
+                                Margin="0,2,0,0">
+                            <TextBlock Text="{Binding RolNombre}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushGoldBright}"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Botón Salir -->
+                    <Button Style="{StaticResource WindowChromeButtonStyle}"
+                            Command="{Binding CerrarSesionCommand}"
+                            CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            ToolTip="Cerrar Sesión"
+                            Width="36" Height="36">
+                        <Path Data="M9,3 L5,3 C3.89,3 3,3.89 3,5 L3,19 C3,20.1 3.89,21 5,21 L9,21 M16,17 L21,12 L16,7 M21,12 L9,12"
+                              Stroke="{DynamicResource BrushTextSecondary}"
+                              StrokeThickness="1.8"
+                              Width="18" Height="18"
+                              Stretch="Uniform"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <!-- ── CUERPO PRINCIPAL: SIDEBAR + VISTAS DINÁMICAS ── -->
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <!-- Sidebar de Navegación -->
+                <ColumnDefinition Width="260"/>
+                <!-- Contenido Principal -->
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ── SIDEBAR ── -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource BrushBgMain}"
+                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                    BorderThickness="0,0,1,0">
+                <DockPanel Margin="14,18">
+                    <StackPanel DockPanel.Dock="Top">
+                        <!-- ══ SECCIÓN 1: PRIORIDAD ALTA - DESPACHO DIARIO EN PAÑOL ══ -->
+                        <Border Background="{DynamicResource BrushBgCard}" BorderBrush="{DynamicResource BrushGoldBright}" BorderThickness="1" CornerRadius="10" Padding="8" Margin="0,0,0,16">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="6,2,6,8">
+                                    <TextBlock Text="⚡" FontSize="13" Margin="0,0,6,0"/>
+                                    <TextBlock Text="DESPACHO DIARIO • PAÑOL" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BrushGoldBright}"/>
+                                </StackPanel>
+
+                                <!-- Préstamos de Herramientas -->
+                                <Button Style="{StaticResource SidebarPriorityNavButtonStyle}"
+                                        Command="{Binding NavegarCommand}"
+                                        CommandParameter="Asignaciones"
+                                        ToolTip="Préstamos, retorno y custodia de herramientas a trabajadores">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🔧" FontSize="17" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Préstamos de Herramientas" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource BrushGoldBright}"/>
+                                            <TextBlock Text="Retornos, pañol y custodia" FontSize="11" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Dotación de EPP -->
+                                <Button Style="{StaticResource SidebarPriorityNavButtonStyle}"
+                                        Command="{Binding NavegarCommand}"
+                                        CommandParameter="EntregasEPP"
+                                        ToolTip="Entrega y dotación de equipos de seguridad con cargo a mineros">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🛡️" FontSize="17" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Dotación de EPP" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource BrushGoldBright}"/>
+                                            <TextBlock Text="Despacho y entrega de actas" FontSize="11" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- ══ SECCIÓN 2: INVENTARIO Y CONTROL ══ -->
+                        <TextBlock Text="INVENTARIO Y KÁRDEX"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource BrushTextMuted}"
+                                   Margin="10,0,0,10"/>
+
+                        <!-- Botón Dashboard -->
+                        <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                Command="{Binding NavegarCommand}"
+                                CommandParameter="Dashboard">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📊" FontSize="15" Margin="0,0,12,0"/>
+                                <TextBlock Text="Dashboard General" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Botón Herramientas -->
+                        <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                Command="{Binding NavegarCommand}"
+                                CommandParameter="Herramientas">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🛠️" FontSize="15" Margin="0,0,12,0"/>
+                                <TextBlock Text="Herramientas y Stock" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Botón EPP -->
+                        <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                Command="{Binding NavegarCommand}"
+                                CommandParameter="EPP">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🦺" FontSize="15" Margin="0,0,12,0"/>
+                                <TextBlock Text="EPP y Existencias" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Botón Movimientos -->
+                        <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                Command="{Binding NavegarCommand}"
+                                CommandParameter="Movimientos">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🔄" FontSize="15" Margin="0,0,12,0"/>
+                                <TextBlock Text="Movimientos y Kárdex" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Botón Requerimientos -->
+                        <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                Command="{Binding NavegarCommand}"
+                                CommandParameter="Requerimientos">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📋" FontSize="15" Margin="0,0,12,0"/>
+                                <TextBlock Text="Requerimientos de Compra" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- ══ SECCIÓN 3: ADMINISTRACIÓN Y SEGURIDAD (CON CONTROL DE ROL) ══ -->
+                        <StackPanel Margin="0,14,0,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PuedeVerPersonal}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PuedeVerUsuarios}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <TextBlock Text="ADMINISTRACIÓN Y ACCESOS"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource BrushTextMuted}"
+                                       Margin="10,0,0,10"/>
+
+                            <!-- Botón Personal Minero (Admin o Supervisor) -->
+                            <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                    Command="{Binding NavegarCommand}"
+                                    CommandParameter="Empleados"
+                                    Visibility="{Binding PuedeVerPersonal, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="👷" FontSize="15" Margin="0,0,12,0"/>
+                                    <TextBlock Text="Personal y Cargos" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <!-- Botón Usuarios y Seguridad (SOLO Admin) -->
+                            <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                    Command="{Binding NavegarCommand}"
+                                    CommandParameter="Usuarios"
+                                    Visibility="{Binding PuedeVerUsuarios, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="🔐" FontSize="15" Margin="0,0,12,0"/>
+                                    <TextBlock Text="Usuarios y Accesos" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ── CONTENIDO PRINCIPAL: DASHBOARD O VISTA SELECCIONADA ── -->
+            <Grid Grid.Column="1">
+                <!-- 1. VISTA DASHBOARD (cuando CurrentView es nulo) -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+
+                    <Grid Margin="28,24">
+                        <Grid.RowDefinitions>
+                            <!-- Row 0: Banner de bienvenida -->
+                            <RowDefinition Height="Auto"/>
+                            <!-- Row 1: OPERACIONES DIARIAS DE PAÑOL Y VENTANILLA (HERO CARDS) -->
+                            <RowDefinition Height="Auto"/>
+                            <!-- Row 2: KPI CARDS -->
+                            <RowDefinition Height="Auto"/>
+                            <!-- Row 3: ACCESOS COMPLEMENTARIOS DE INVENTARIO -->
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Banner de bienvenida -->
+                        <Border Grid.Row="0"
+                                Background="{DynamicResource BrushBgCard}"
+                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="24,20"
+                                Margin="0,0,0,20">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Panel de Control • Planta Minera Dorado S.A."
+                                               FontSize="20"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushTextPrimary}"
+                                               Margin="0,0,0,6"/>
+                                    <TextBlock Text="Sistema de almacén centralizado: atención en ventanilla, préstamos en mina y control de stock."
+                                               FontSize="13"
+                                               Foreground="{DynamicResource BrushTextSecondary}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Background="{DynamicResource BrushGoldSubtle}"
+                                            BorderBrush="{DynamicResource BrushGoldBright}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="14,8"
+                                            Margin="0,0,10,0">
+                                        <TextBlock Text="Módulos de Planta Listos ✅"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource BrushGoldBright}"
+                                                   FontSize="12"/>
+                                    </Border>
+                                    <Button Style="{StaticResource DarkSecondaryButtonStyle}"
+                                            Command="{Binding ActualizarDashboardCommand}"
+                                            Padding="10,6"
+                                            ToolTip="Actualizar métricas en tiempo real">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="🔄" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Actualizar"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- ══ SECCIÓN 1: OPERACIONES DIARIAS DE PAÑOL (MÁXIMA PRIORIDAD) ══ -->
+                        <Grid Grid.Row="1" Margin="0,0,0,22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="18"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Hero Card 1: Préstamos de Herramientas -->
+                            <Border Grid.Column="0"
+                                    Background="{DynamicResource BrushBgCard}"
+                                    BorderBrush="{DynamicResource BrushGoldBright}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="12"
+                                    Padding="22">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Encabezado con badge -->
+                                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                                        <Border DockPanel.Dock="Right" Background="{DynamicResource BrushGoldSubtle}" CornerRadius="6" Padding="8,3">
+                                            <TextBlock Text="⚡ ATENCIÓN DIARIA" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BrushGoldBright}"/>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="🔧" FontSize="20" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Préstamos de Herramientas" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <!-- Descripción y Métrica en vivo -->
+                                    <StackPanel Grid.Row="1" Margin="0,0,0,16">
+                                        <TextBlock Text="Gestione la entrega de herramientas al personal de guardia en mina, control de custodia y recepción de devoluciones o pérdidas."
+                                                   FontSize="12.5" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                        <Border Background="{DynamicResource BrushBgInput}" BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="🛠️ Préstamos activos en mina: " FontSize="12" Foreground="{DynamicResource BrushTextMuted}"/>
+                                                <TextBlock Text="{Binding DashPrestamosActivos}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource BrushGoldBright}"/>
+                                                <TextBlock Text=" en custodia del personal" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}" Margin="6,0,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Botón Principal -->
+                                    <Button Grid.Row="2"
+                                            Style="{StaticResource GoldPrimaryButtonStyle}"
+                                            Command="{Binding NavegarCommand}"
+                                            CommandParameter="Asignaciones"
+                                            Content="▶ Abrir Préstamos y Devoluciones de Herramientas"
+                                            Padding="16,11"
+                                            FontSize="12.5"
+                                            FontWeight="Bold"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- Hero Card 2: Dotación y Entrega de EPP -->
+                            <Border Grid.Column="2"
+                                    Background="{DynamicResource BrushBgCard}"
+                                    BorderBrush="{DynamicResource BrushSuccess}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="12"
+                                    Padding="22">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Encabezado con badge -->
+                                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                                        <Border DockPanel.Dock="Right" Background="#222ECC71" CornerRadius="6" Padding="8,3">
+                                            <TextBlock Text="🛡️ DESPACHO A MINEROS" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BrushSuccess}"/>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="🦺" FontSize="20" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Dotación y Entrega de EPP" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <!-- Descripción y Métrica en vivo -->
+                                    <StackPanel Grid.Row="1" Margin="0,0,0,16">
+                                        <TextBlock Text="Despacho de equipos de protección personal (cascos, botas, respiradores, guantes), reposición y actas de entrega firmadas."
+                                                   FontSize="12.5" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                        <Border Background="{DynamicResource BrushBgInput}" BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="📋 Entregas realizadas hoy: " FontSize="12" Foreground="{DynamicResource BrushTextMuted}"/>
+                                                <TextBlock Text="{Binding DashEntregasEPPHoy}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource BrushSuccess}"/>
+                                                <TextBlock Text=" cargos atendidos en guardia" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}" Margin="6,0,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Botón Principal -->
+                                    <Button Grid.Row="2"
+                                            Style="{StaticResource IndustrialPrimaryButton}"
+                                            Command="{Binding NavegarCommand}"
+                                            CommandParameter="EntregasEPP"
+                                            Content="▶ Abrir Módulo de Dotación de EPP"
+                                            Padding="16,11"
+                                            FontSize="12.5"
+                                            FontWeight="Bold"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- ══ SECCIÓN 2: TARJETAS KPI DE ALMACÉN ══ -->
+                        <Grid Grid.Row="2" Margin="0,0,0,22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- KPI 1: Herramientas -->
+                            <Border Grid.Column="0" Style="{StaticResource DarkCardStyle}" Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="HERRAMIENTAS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextMuted}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding DashTotalHerramientas, StringFormat='{}{0} Tipos'}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource BrushGoldBright}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{Binding DashStockHerramientas, StringFormat='{}{0:N0} unidades en stock'}" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KPI 2: EPPs -->
+                            <Border Grid.Column="2" Style="{StaticResource DarkCardStyle}" Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="EQUIPOS EPP" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextMuted}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding DashTotalEPPs, StringFormat='{}{0} Ítems'}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{Binding DashStockEPPs, StringFormat='{}{0:N0} unidades en almacén'}" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KPI 3: Alerta Stock Mínimo -->
+                            <Border Grid.Column="4" Style="{StaticResource DarkCardStyle}" Padding="16" BorderBrush="{DynamicResource BrushWarning}">
+                                <StackPanel>
+                                    <TextBlock Text="STOCK BAJO O MÍNIMO" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushWarning}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding DashStockBajoTotal, StringFormat='{}{0} Ítems'}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource BrushWarning}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Listos para hoja de compra" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KPI 4: Terminales LAN -->
+                            <Border Grid.Column="6" Style="{StaticResource DarkCardStyle}" Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="TERMINALES ACTIVAS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextMuted}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="4 PCs" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource BrushSuccess}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Concurrencia lista" FontSize="12" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- ══ SECCIÓN 3: ACCESOS COMPLEMENTARIOS DE INVENTARIO ══ -->
+                        <Border Grid.Row="3" Style="{StaticResource DarkCardStyle}" Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="Gestión Complementaria de Inventario"
+                                           FontSize="15"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushTextPrimary}"
+                                           Margin="0,0,0,6"/>
+                                <TextBlock Text="Registre ingresos de compra, consumos generales o consulte kárdex físico y órdenes de reposición."
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource BrushTextSecondary}"
+                                           Margin="0,0,0,16"/>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource GoldPrimaryButtonStyle}"
+                                            Command="{Binding NavegarCommand}"
+                                            CommandParameter="Movimientos"
+                                            Content="🔄 Registrar Movimiento / Kárdex"
+                                            Padding="16,9"
+                                            Margin="0,0,12,0"/>
+                                    <Button Style="{StaticResource GoldPrimaryButtonStyle}"
+                                            Command="{Binding NavegarCommand}"
+                                            CommandParameter="Requerimientos"
+                                            Content="📋 Hoja de Requerimiento de Compra"
+                                            Padding="16,9"
+                                            Margin="0,0,12,0"/>
+                                    <Button Style="{StaticResource DarkSecondaryButtonStyle}"
+                                            Command="{Binding NavegarCommand}"
+                                            CommandParameter="Herramientas"
+                                            Content="🛠️ Catálogo Herramientas"
+                                            Padding="16,9"
+                                            Margin="0,0,12,0"/>
+                                    <Button Style="{StaticResource DarkSecondaryButtonStyle}"
+                                            Command="{Binding NavegarCommand}"
+                                            CommandParameter="EPP"
+                                            Content="🦺 Catálogo EPP"
+                                            Padding="16,9"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- 2. VISTAS DINÁMICAS (cuando CurrentView tiene un ViewModel asignado) -->
+                <ContentControl Content="{Binding CurrentView}"/>
+            </Grid>
+        </Grid>
+
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <!-- ── STATUS BAR INFERIOR ── -->
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource BrushBgMain}"
+                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                BorderThickness="0,1,0,0"
+                Padding="16,0">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Ellipse Width="7" Height="7" Fill="{DynamicResource BrushSuccess}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Base de Datos: SQL Server (LAPTOP-RODRIGO • InventarioMineroDoradoSA)"
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushTextSecondary}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="2"
+                           Text="Planta Minera Dorado S.A. • Versión 1.0.0"
+                           FontSize="11"
+                           Foreground="{DynamicResource BrushTextMuted}"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,386 @@
+@inject IServiceScopeFactory ScopeFactory
+
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+    <div>
+        <h2 class="module-title"><MonoIcon Name="sync" Size="20" Style="margin-right:8px;" />Movimientos de Almacén y Kárdex</h2>
+        <div class="module-sub" style="margin-left:32px;">Registro de ingresos por compra, egresos por consumo, control de documentos y auditoría de stock</div>
+    </div>
+    <div style="display:flex;gap:10px;">
+        <button class="btn btn-secondary" style="padding:10px 14px;" @onclick="AbrirKardexAsync"><MonoIcon Name="dashboard" Size="15" /> Kárdex</button>
+        <button class="btn btn-gold" style="padding:10px 18px;" @onclick="AbrirNuevoAsync">+ Registrar Movimiento</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Feedback))
+{
+    <div class="alert @(FeedbackOk ? "alert-success" : "alert-danger")">@Feedback</div>
+}
+
+<div class="kpi-grid-3">
+    <div class="kpi-card shadow">
+        <div class="kpi-title">TOTAL OPERACIONES REGISTRADAS</div>
+        <div class="kpi-value">@Movimientos.Count</div>
+    </div>
+    <div class="kpi-card shadow">
+        <div class="kpi-title">ENTRADAS / INGRESOS POR COMPRA</div>
+        <div class="kpi-value" style="color:var(--success);">@TotalEntradas</div>
+    </div>
+    <div class="kpi-card shadow">
+        <div class="kpi-title">SALIDAS POR CONSUMO A OPERACIÓN</div>
+        <div class="kpi-value" style="color:var(--info);">@TotalSalidas</div>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por número (MOV-...), factura, guía o herramienta..." @bind="Busqueda" @bind:event="oninput" />
+    <select class="select" style="width:210px;" @bind="TipoFiltroId" @bind:after="CargarAsync">
+        <option value="0">Todos los Tipos</option>
+        @foreach (var t in Tipos)
+        {
+            <option value="@t.TipoMovId">@t.Nombre</option>
+        }
+    </select>
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="search" Size="14" /> Buscar</button>
+    <button class="btn btn-secondary" @onclick='async () => { Busqueda = ""; TipoFiltroId = 0; await CargarAsync(); }'>↺ Limpiar</button>
+</div>
+
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Número</th>
+                <th>Fecha / Hora</th>
+                <th>Tipo de Movimiento</th>
+                <th>Doc. Referencia</th>
+                <th>Responsable</th>
+                <th>Ítems</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var m in Movimientos)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@m.Numero</strong></td>
+                    <td>@m.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                    <td>
+                        <span class="badge @(m.TipoMovimiento?.EsEntrada == true ? "badge-success" : "badge-warning")">
+                            @(m.TipoMovimiento?.EsEntrada == true ? "⬇ " : "⬆ ")@(m.TipoMovimiento?.Nombre)
+                        </span>
+                    </td>
+                    <td style="color:var(--text-secondary);">@(string.IsNullOrEmpty(m.DocumentoRef) ? "Sin documento" : m.DocumentoRef)</td>
+                    <td>@(m.Usuario?.Empleado?.NombreCompleto ?? m.Usuario?.NombreUsuario ?? "-")</td>
+                    <td><strong>@m.Detalles.Count ítem(s)</strong></td>
+                    <td>
+                        <span class="badge @(m.Estado == EstadoMovimiento.Confirmado ? "badge-success" : "badge-danger")">@m.Estado</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => DetalleMov = m"><MonoIcon Name="search" Size="14" /></button>
+                        @if (m.Estado == EstadoMovimiento.Confirmado)
+                        {
+                            <button class="btn btn-danger btn-sm" title="Anular Movimiento" @onclick="() => AnularAsync(m)">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ModalNuevo)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card modal-lg">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;color:var(--gold-bright);">Registrar Movimiento de Almacén</h3>
+                <button class="btn btn-secondary btn-sm" @onclick="() => ModalNuevo = false">✕</button>
+            </div>
+
+            <div class="grid-3" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Tipo de Movimiento *</label>
+                    <select class="select" @bind="FormTipoId">
+                        @foreach (var t in Tipos)
+                        {
+                            <option value="@t.TipoMovId">@t.Nombre (@(t.EsEntrada ? "Entrada" : "Salida"))</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label">Doc. Referencia (Factura / Vale)</label>
+                    <input class="input" @bind="FormDocRef" placeholder="Ej: F001-00452" />
+                </div>
+                <div>
+                    <label class="form-label">Atender Requerimiento (Opcional)</label>
+                    <select class="select" @bind="FormReqId">
+                        <option value="0">-- Ninguno --</option>
+                        @foreach (var r in ReqsPendientes)
+                        {
+                            <option value="@r.RequerimientoId">@r.Numero (@r.Fecha.ToString("dd/MM"))</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:8px;padding:12px;margin-bottom:12px;">
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                    <div style="flex:1;min-width:200px;">
+                        <label class="form-label">Herramienta</label>
+                        <select class="select" @bind="ItemHtmId" @bind:after="OnHtmChanged">
+                            @foreach (var h in CatalogoHtm)
+                            {
+                                <option value="@h.HerramientaId">@h.Codigo - @h.Nombre (Disp: @((h.Stock?.CantidadDisponible ?? 0).ToString("N0")))</option>
+                            }
+                        </select>
+                    </div>
+                    <div style="width:90px;">
+                        <label class="form-label">Cantidad</label>
+                        <input type="number" step="1" class="input" @bind="ItemCant" />
+                    </div>
+                    <div style="width:110px;">
+                        <label class="form-label">P. Unit (S/)</label>
+                        <input type="number" step="0.01" class="input" @bind="ItemPrecio" />
+                    </div>
+                    <button class="btn btn-gold" @onclick="AgregarItem">+ Agregar</button>
+                </div>
+            </div>
+
+            <div class="table-wrap" style="margin-bottom:12px;">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Herramienta</th><th>Cantidad</th><th>P. Unitario</th><th>Subtotal</th><th>Quitar</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in Borrador)
+                        {
+                            <tr>
+                                <td>@b.Htm.Nombre</td>
+                                <td><strong>@b.Cantidad.ToString("N0")</strong></td>
+                                <td>S/ @b.Precio.ToString("N2")</td>
+                                <td><strong>S/ @((b.Cantidad * b.Precio).ToString("N2"))</strong></td>
+                                <td><button class="btn btn-danger btn-sm" @onclick="() => Borrador.Remove(b)">✕</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <span style="font-size:12px;font-weight:700;color:var(--text-secondary);">TOTAL ESTIMADO:</span>
+                <span style="font-size:16px;font-weight:800;color:var(--gold-bright);">S/ @Borrador.Sum(x => x.Cantidad * x.Precio).ToString("N2")</span>
+            </div>
+
+            <div style="margin-bottom:14px;">
+                <label class="form-label">Observaciones</label>
+                <input class="input" @bind="FormObs" />
+            </div>
+
+            <div style="display:flex;gap:10px;">
+                <button class="btn btn-gold" style="flex:1;" @onclick="GuardarAsync"><MonoIcon Name="save" Size="15" /> Confirmar Movimiento</button>
+                <button class="btn btn-secondary" @onclick="() => ModalNuevo = false">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (DetalleMov != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;color:var(--gold-bright);">Detalle @DetalleMov.Numero</h3>
+                <button class="btn btn-secondary btn-sm" @onclick="() => DetalleMov = null">✕</button>
+            </div>
+            <div style="font-size:12.5px;margin-bottom:12px;color:var(--text-secondary);">
+                <strong>Tipo:</strong> @DetalleMov.TipoMovimiento?.Nombre &nbsp;|&nbsp;
+                <strong>Fecha:</strong> @DetalleMov.Fecha.ToString("dd/MM/yyyy HH:mm") &nbsp;|&nbsp;
+                <strong>Estado:</strong> @DetalleMov.Estado
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Herramienta</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead>
+                    <tbody>
+                        @foreach (var d in DetalleMov.Detalles)
+                        {
+                            <tr>
+                                <td>@d.Herramienta?.Nombre</td>
+                                <td>@d.Cantidad.ToString("N0")</td>
+                                <td>S/ @d.PrecioUnitario.ToString("N2")</td>
+                                <td><strong>S/ @d.Total.ToString("N2")</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ModalKardex)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card modal-lg">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;color:var(--gold-bright);"><MonoIcon Name="dashboard" Size="15" /> Kárdex por Herramienta</h3>
+                <button class="btn btn-secondary btn-sm" @onclick="() => ModalKardex = false">✕</button>
+            </div>
+            <div style="margin-bottom:14px;">
+                <label class="form-label">Seleccione Herramienta</label>
+                <select class="select" @bind="KardexHtmId" @bind:after="CargarKardexAsync">
+                    @foreach (var h in CatalogoHtm)
+                    {
+                        <option value="@h.HerramientaId">@h.Codigo - @h.Nombre</option>
+                    }
+                </select>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Fecha</th><th>Movimiento</th><th>Tipo</th><th>Cantidad</th><th>Responsable</th></tr></thead>
+                    <tbody>
+                        @foreach (var k in KardexRows)
+                        {
+                            <tr>
+                                <td>@k.Movimiento?.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td><strong style="color:var(--gold-bright);">@k.Movimiento?.Numero</strong></td>
+                                <td>@k.Movimiento?.TipoMovimiento?.Nombre</td>
+                                <td>
+                                    <strong style="color:@(k.Movimiento?.TipoMovimiento?.EsEntrada == true ? "var(--success)" : "var(--danger)")">
+                                        @(k.Movimiento?.TipoMovimiento?.EsEntrada == true ? "+" : "-")@k.Cantidad.ToString("N0")
+                                    </strong>
+                                </td>
+                                <td>@(k.Movimiento?.Usuario?.NombreUsuario)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int UsuarioActualId { get; set; } = 1;
+
+    private class DraftRow
+    {
+        public Herramienta Htm { get; set; } = null!;
+        public decimal Cantidad { get; set; }
+        public decimal Precio { get; set; }
+    }
+
+    private List<Movimiento> Movimientos = new();
+    private List<TipoMovimiento> Tipos = new();
+    private List<Herramienta> CatalogoHtm = new();
+    private List<Requerimiento> ReqsPendientes = new();
+    private List<DraftRow> Borrador = new();
+
+    private string Busqueda = "";
+    private int TipoFiltroId;
+    private int TotalEntradas, TotalSalidas;
+    private string? Feedback;
+    private bool FeedbackOk;
+
+    private bool ModalNuevo;
+    private int FormTipoId;
+    private string? FormDocRef;
+    private string? FormObs;
+    private int FormReqId;
+    private int ItemHtmId;
+    private decimal ItemCant = 1;
+    private decimal ItemPrecio;
+
+    private Movimiento? DetalleMov;
+    private bool ModalKardex;
+    private int KardexHtmId;
+    private List<DetalleMovimiento> KardexRows = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            Tipos = (await scope.ServiceProvider.GetRequiredService<IMovimientoService>().GetTiposMovimientoAsync()).ToList();
+            CatalogoHtm = (await scope.ServiceProvider.GetRequiredService<IHerramientaService>().GetTodasAsync(true)).ToList();
+        }
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        int? tipoId = TipoFiltroId > 0 ? TipoFiltroId : null;
+        Movimientos = (await scope.ServiceProvider.GetRequiredService<IMovimientoService>()
+            .BuscarAvanzadoAsync(Busqueda, tipoId, null, null)).ToList();
+        TotalEntradas = Movimientos.Count(m => m.Estado == EstadoMovimiento.Confirmado && m.TipoMovimiento?.EsEntrada == true);
+        TotalSalidas = Movimientos.Count(m => m.Estado == EstadoMovimiento.Confirmado && m.TipoMovimiento?.EsEntrada == false);
+    }
+
+    private async Task AbrirNuevoAsync()
+    {
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            CatalogoHtm = (await scope.ServiceProvider.GetRequiredService<IHerramientaService>().GetTodasAsync(true)).ToList();
+            ReqsPendientes = (await scope.ServiceProvider.GetRequiredService<IRequerimientoService>().GetPendientesAsync()).ToList();
+        }
+        Borrador.Clear();
+        FormTipoId = Tipos.FirstOrDefault()?.TipoMovId ?? 1;
+        FormDocRef = ""; FormObs = ""; FormReqId = 0;
+        var first = CatalogoHtm.FirstOrDefault();
+        ItemHtmId = first?.HerramientaId ?? 0;
+        ItemPrecio = first?.PrecioUnitario ?? 0;
+        ItemCant = 1;
+        ModalNuevo = true;
+    }
+
+    private void OnHtmChanged()
+    {
+        var h = CatalogoHtm.FirstOrDefault(x => x.HerramientaId == ItemHtmId);
+        if (h != null) ItemPrecio = h.PrecioUnitario;
+    }
+
+    private void AgregarItem()
+    {
+        var h = CatalogoHtm.FirstOrDefault(x => x.HerramientaId == ItemHtmId);
+        if (h == null || ItemCant <= 0) return;
+        var exist = Borrador.FirstOrDefault(x => x.Htm.HerramientaId == h.HerramientaId);
+        if (exist != null) { exist.Cantidad += ItemCant; exist.Precio = ItemPrecio; }
+        else Borrador.Add(new DraftRow { Htm = h, Cantidad = ItemCant, Precio = ItemPrecio });
+        ItemCant = 1;
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (!Borrador.Any()) { Feedback = "Agregue al menos una herramienta."; FeedbackOk = false; return; }
+        var items = Borrador.Select(b => (b.Htm.HerramientaId, b.Cantidad, b.Precio)).ToList();
+        int? reqId = FormReqId > 0 ? FormReqId : null;
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IMovimientoService>()
+            .RegistrarAsync(FormTipoId, UsuarioActualId, items, FormDocRef, FormObs, reqId);
+        Feedback = msg; FeedbackOk = ok;
+        if (ok) { ModalNuevo = false; await CargarAsync(); }
+    }
+
+    private async Task AnularAsync(Movimiento m)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IMovimientoService>()
+            .AnularAsync(m.MovimientoId, UsuarioActualId);
+        Feedback = msg; FeedbackOk = ok;
+        await CargarAsync();
+    }
+
+    private async Task AbrirKardexAsync()
+    {
+        KardexHtmId = CatalogoHtm.FirstOrDefault()?.HerramientaId ?? 0;
+        ModalKardex = true;
+        await CargarKardexAsync();
+    }
+
+    private async Task CargarKardexAsync()
+    {
+        if (KardexHtmId <= 0) return;
+        using var scope = ScopeFactory.CreateScope();
+        KardexRows = (await scope.ServiceProvider.GetRequiredService<IMovimientoService>()
+            .GetKardexPorHerramientaAsync(KardexHtmId)).ToList();
+    }
+}

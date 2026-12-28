@@ -1,0 +1,233 @@
+@inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JS
+
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+    <div>
+        <h2 class="module-title"><MonoIcon Name="clipboard" Size="20" Style="margin-right:8px;" />Requerimientos de Compra por Stock Mínimo</h2>
+        <div class="module-sub" style="margin-left:32px;">Generación automática de solicitudes de compra para entrega física o PDF al Administrador</div>
+    </div>
+    <button class="btn btn-gold" style="padding:10px 20px;" @onclick="GenerarAsync"><MonoIcon Name="bolt" Size="15" /> Generar Requerimiento por Stock Bajo</button>
+</div>
+
+@if (HayStockBajo)
+{
+    <div class="alert alert-warning" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 16px;border-radius:10px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+            <span style="color:var(--warning);"><MonoIcon Name="warning" Size="22" /></span>
+            <div>
+                <div style="font-weight:700;font-size:13px;color:var(--warning);">ALERTA DE REPOSICIÓN: ÍTEMS EN STOCK MÍNIMO O AGOTADO</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Se detectaron herramientas o equipos EPP cuyo stock disponible es igual o menor al mínimo reglamentario.</div>
+            </div>
+        </div>
+        <button class="btn btn-gold btn-sm" style="padding:8px 14px;" @onclick="GenerarAsync">Generar Hoja Ahora</button>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(Feedback))
+{
+    <div class="alert @(FeedbackOk ? "alert-success" : "alert-danger")">@Feedback</div>
+}
+
+<div class="kpi-grid-3">
+    <div class="kpi-card shadow">
+        <div class="kpi-title">HISTORIAL TOTAL DE REQUERIMIENTOS</div>
+        <div class="kpi-value">@Requerimientos.Count</div>
+    </div>
+    <div class="kpi-card shadow" style="border-color:var(--warning);">
+        <div class="kpi-title" style="color:var(--warning);">PENDIENTES DE APROBACIÓN / COMPRA</div>
+        <div class="kpi-value" style="color:var(--warning);">@Requerimientos.Count(r => r.Estado == EstadoRequerimiento.Pendiente)</div>
+    </div>
+    <div class="kpi-card shadow">
+        <div class="kpi-title">REQUERIMIENTOS ATENDIDOS POR ALMACÉN</div>
+        <div class="kpi-value" style="color:var(--success);">@Requerimientos.Count(r => r.Estado == EstadoRequerimiento.Atendido)</div>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por número (REQ-...), solicitante o área..." @bind="Busqueda" @bind:event="oninput" />
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);cursor:pointer;">
+        <input type="checkbox" @bind="SoloPendientes" @bind:after="CargarAsync" style="accent-color:var(--gold-bright);" /> Solo Requerimientos Pendientes
+    </label>
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="search" Size="14" /> Buscar</button>
+    <button class="btn btn-secondary" @onclick='async () => { Busqueda = ""; SoloPendientes = false; await CargarAsync(); }'>↺ Refrescar</button>
+</div>
+
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Número</th>
+                <th>Fecha Emisión</th>
+                <th>Solicitante</th>
+                <th>Total Ítems</th>
+                <th>Estado</th>
+                <th>Impresión</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Filtrados)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@r.Numero</strong></td>
+                    <td>@r.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                    <td>@(r.Usuario?.Empleado?.NombreCompleto ?? r.Usuario?.NombreUsuario ?? "Almacén")</td>
+                    <td><span class="badge badge-neutral">@r.Detalles.Count ítem(s)</span></td>
+                    <td>
+                        <span class="badge @(r.Estado == EstadoRequerimiento.Atendido ? "badge-success" : r.Estado == EstadoRequerimiento.Pendiente ? "badge-warning" : "badge-danger")">
+                            @r.Estado
+                        </span>
+                    </td>
+                    <td style="font-size:12px;color:var(--text-secondary);">
+                        @(r.FechaImpresion.HasValue ? r.FechaImpresion.Value.ToString("dd/MM/yyyy HH:mm") : "Sin imprimir")
+                    </td>
+                    <td>
+                        <button class="btn btn-gold btn-sm" @onclick="() => VerHojaAsync(r)"><MonoIcon Name="print" Size="15" /> Ver Hoja</button>
+                        @if (r.Estado == EstadoRequerimiento.Pendiente)
+                        {
+                            <button class="btn btn-danger btn-sm" @onclick="() => AnularAsync(r)">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (HojaReq != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card modal-lg">
+            <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;color:var(--gold-bright);">Vista Previa Oficial (@HojaReq.Numero)</h3>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-gold" @onclick="ImprimirAsync"><MonoIcon Name="print" Size="15" /> Imprimir / Guardar PDF</button>
+                    <button class="btn btn-secondary" @onclick="() => HojaReq = null">✕</button>
+                </div>
+            </div>
+
+            <div class="print-sheet">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+                    <div>
+                        <div style="font-size:18px;font-weight:800;color:#B88220 !important;">PLANTA MINERA DORADO S.A.</div>
+                        <div style="font-size:11px;color:#4B5563 !important;">RUC: 20609876543 • Asiento Minero Central</div>
+                        <div style="font-size:11px;font-weight:600;color:#374151 !important;">Departamento de Almacén y Abastecimiento</div>
+                    </div>
+                    <div style="border:2px solid #B88220;background:#FFFDF5 !important;border-radius:6px;padding:8px 14px;text-align:center;">
+                        <div style="font-size:10.5px;font-weight:700;color:#92400E !important;">REQUERIMIENTO DE COMPRA</div>
+                        <div style="font-size:15px;font-weight:800;color:#B88220 !important;">@HojaReq.Numero</div>
+                    </div>
+                </div>
+
+                <div style="border-top:1px solid #E5E7EB;border-bottom:1px solid #E5E7EB;padding:7px 0;text-align:center;font-weight:800;font-size:13px;margin-bottom:14px;">
+                    SOLICITUD DE COMPRA POR STOCK MÍNIMO / REPOSICIÓN
+                </div>
+
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:14px;">
+                    <div>
+                        <div><strong>Fecha Emisión:</strong> @HojaReq.Fecha.ToString("dd/MM/yyyy HH:mm")</div>
+                        <div><strong>Solicitante:</strong> @(HojaReq.Usuario?.Empleado?.NombreCompleto ?? "Jefe de Almacén")</div>
+                    </div>
+                    <div>
+                        <div><strong>Área Destino:</strong> @(HojaReq.Area ?? "Almacén Central y Planta")</div>
+                        <div><strong>Estado:</strong> @HojaReq.Estado</div>
+                    </div>
+                </div>
+
+                <table class="print-table">
+                    <thead>
+                        <tr>
+                            <th>CÓDIGO</th>
+                            <th>TIPO</th>
+                            <th>DESCRIPCIÓN DEL ARTÍCULO</th>
+                            <th style="text-align:center;">UND</th>
+                            <th style="text-align:center;">ACTUAL</th>
+                            <th style="text-align:center;">MÍNIMO</th>
+                            <th style="text-align:center;">CANT. SUGERIDA</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in HojaReq.Detalles)
+                        {
+                            <tr>
+                                <td><strong>@d.ItemCodigo</strong></td>
+                                <td>@d.TipoItem</td>
+                                <td>@d.ItemNombre</td>
+                                <td style="text-align:center;">@d.ItemUnidad</td>
+                                <td style="text-align:center;color:#DC2626 !important;font-weight:700;">@d.StockActual.ToString("N0")</td>
+                                <td style="text-align:center;">@d.StockMinimo.ToString("N0")</td>
+                                <td style="text-align:center;color:#2563EB !important;font-weight:800;">@d.CantidadSugerida.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div style="display:flex;justify-content:space-around;text-align:center;font-size:10.5px;margin-top:44px;">
+                    <div style="width:170px;border-top:1px solid #6B7280;padding-top:6px;"><strong>SOLICITANTE</strong><br />Almacén de Planta</div>
+                    <div style="width:170px;border-top:1px solid #6B7280;padding-top:6px;"><strong>ADMINISTRACIÓN</strong><br />Autorización de Compra</div>
+                    <div style="width:170px;border-top:1px solid #6B7280;padding-top:6px;"><strong>V°B° GERENCIA</strong><br />Planta Minera Dorado S.A.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int UsuarioActualId { get; set; } = 1;
+
+    private List<Requerimiento> Requerimientos = new();
+    private string Busqueda = "";
+    private bool SoloPendientes;
+    private bool HayStockBajo;
+    private string? Feedback;
+    private bool FeedbackOk;
+    private Requerimiento? HojaReq;
+
+    private IEnumerable<Requerimiento> Filtrados => Requerimientos.Where(r =>
+        string.IsNullOrWhiteSpace(Busqueda) ||
+        r.Numero.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+        (r.Area?.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<IRequerimientoService>();
+        Requerimientos = (SoloPendientes ? await svc.GetPendientesAsync() : await svc.GetTodosAsync()).ToList();
+        HayStockBajo = await svc.HayItemsConStockBajoAsync();
+    }
+
+    private async Task GenerarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg, req) = await scope.ServiceProvider.GetRequiredService<IRequerimientoService>()
+            .GenerarPorStockBajoAsync(UsuarioActualId, "Almacén Central y Planta");
+        Feedback = msg; FeedbackOk = ok;
+        await CargarAsync();
+        if (ok && req != null) HojaReq = req;
+    }
+
+    private async Task VerHojaAsync(Requerimiento r)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        HojaReq = await scope.ServiceProvider.GetRequiredService<IRequerimientoService>().GetPorIdAsync(r.RequerimientoId) ?? r;
+    }
+
+    private async Task ImprimirAsync()
+    {
+        if (HojaReq == null) return;
+        await JS.InvokeVoidAsync("doradoTheme.printDoc");
+        using var scope = ScopeFactory.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IRequerimientoService>().MarcarImpresionAsync(HojaReq.RequerimientoId);
+        await CargarAsync();
+    }
+
+    private async Task AnularAsync(Requerimiento r)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IRequerimientoService>().AnularAsync(r.RequerimientoId);
+        Feedback = msg; FeedbackOk = ok;
+        await CargarAsync();
+    }
+}

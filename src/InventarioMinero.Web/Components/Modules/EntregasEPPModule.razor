@@ -1,0 +1,383 @@
+@inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JS
+
+<!-- HEADER IDÉNTICO A EntregasEPPView.xaml -->
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+    <div>
+        <div class="eyebrow-row">
+            <span class="eyebrow-text">SEGURIDAD Y SALUD OCUPACIONAL</span>
+            <span class="brand-tag">D.S. 024-2016-EM</span>
+        </div>
+        <h2 class="module-title">Dotación y Entrega de EPP al Personal</h2>
+        <div class="module-sub">Registro de entrega obligatoria de equipos de protección personal, control de vida útil y cargos firmados</div>
+    </div>
+    <button class="btn btn-gold" style="padding:10px 18px;" @onclick="AbrirNueva">
+        <MonoIcon Name="plus" Size="14" /><span>Nueva Dotación de EPP</span>
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(Mensaje))
+{
+    <div class="alert @(EsError ? "alert-danger" : "alert-success")">@Mensaje</div>
+}
+
+<!-- 4 KPI CARDS IDÉNTICOS A EntregasEPPView.xaml -->
+<div class="kpi-grid-4">
+    <div class="kpi-card">
+        <div class="kpi-title"><MonoIcon Name="vest" Size="14" /><span>TOTAL DOTACIONES</span></div>
+        <div class="kpi-value">@KpiTotal</div>
+        <div class="kpi-sub">Cargos de entrega emitidos</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--gold-bright);">
+        <div class="kpi-title" style="color:var(--gold-bright);"><MonoIcon Name="box" Size="14" /><span>EPPS DESPACHADOS</span></div>
+        <div class="kpi-value" style="color:var(--gold-bright);">@KpiUnidades.ToString("N0")</div>
+        <div class="kpi-sub">Unidades entregadas para seguridad</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--success);">
+        <div class="kpi-title" style="color:var(--success);"><MonoIcon Name="worker" Size="14" /><span>TRABAJADORES PROTEGIDOS</span></div>
+        <div class="kpi-value" style="color:var(--success);">@KpiTrabajadores</div>
+        <div class="kpi-sub">Personal con dotación activa</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--warning);">
+        <div class="kpi-title" style="color:var(--warning);"><MonoIcon Name="clock" Size="14" /><span>POR RENOVAR (≤ 30D)</span></div>
+        <div class="kpi-value" style="color:var(--warning);">@KpiPorVencer</div>
+        <div class="kpi-sub">Vencidos o próximos a vencer</div>
+    </div>
+</div>
+
+<!-- BARRA DE FILTROS -->
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por código de cargo, trabajador, DNI o EPP entregado..." @bind="Busqueda" @bind:event="oninput" />
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text-secondary);cursor:pointer;">
+        <input type="checkbox" @bind="SoloPorVencer" style="accent-color:var(--gold-bright);" /> <MonoIcon Name="clock" Size="14" Style="margin-right:4px;" />Por Renovar / Vencidos
+    </label>
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="sync" Size="15" Style="margin-right:4px;" />Actualizar</button>
+    <button class="btn btn-secondary" @onclick="LimpiarAsync">↺ Limpiar</button>
+</div>
+
+<!-- TABLA DE ENTREGAS -->
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>N° CARGO</th>
+                <th>FECHA ENTREGA</th>
+                <th>TRABAJADOR RECEPTOR</th>
+                <th>MOTIVO</th>
+                <th style="text-align:center;">EQUIPOS</th>
+                <th style="text-align:center;">RENOVACIÓN</th>
+                <th>ACCIONES</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in Filtradas)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@e.Numero</strong></td>
+                    <td style="color:var(--text-secondary);">@e.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                    <td>
+                        <div style="font-weight:600;">@e.Empleado?.NombreCompleto</div>
+                        <div style="font-size:11px;margin-top:2px;">
+                            <span style="color:var(--text-muted);">DNI: </span>
+                            <span style="color:var(--text-secondary);margin-right:8px;">@e.Empleado?.DNI</span>
+                            <span style="color:var(--gold-bright);">@e.Empleado?.Cargo?.Nombre</span>
+                        </div>
+                    </td>
+                    <td><span class="badge-chip" style="color:var(--text-primary);">@e.Motivo</span></td>
+                    <td style="text-align:center;color:var(--text-secondary);font-weight:600;">@e.Detalles.Count ítem(s)</td>
+                    <td style="text-align:center;">
+                        <div style="font-weight:700;font-size:12px;">@(e.ProximaRenovacion?.ToString("MM/yyyy") ?? "-")</div>
+                        <div style="font-size:10px;font-weight:600;color:@(e.EstadoRenovacion == "Vigente" ? "var(--success)" : e.EstadoRenovacion == "Por Vencer" ? "var(--warning)" : "var(--danger)")">
+                            @e.EstadoRenovacion
+                        </div>
+                    </td>
+                    <td>
+                        <button class="btn btn-gold btn-sm" @onclick="() => ActaSeleccionada = e"><MonoIcon Name="file" Size="14" /> Ver Cargo / Firma</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ModalNueva)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card modal-lg">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">GESTIÓN DE SEGURIDAD INDUSTRIAL</div>
+                    <h3 style="margin:2px 0 0;">Nueva Entrega de EPP a Trabajador</h3>
+                </div>
+                <button class="btn-action" @onclick="() => ModalNueva = false">✕</button>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Trabajador Minero Receptor *</label>
+                    <select class="select" @bind="NuevoEmpleadoId">
+                        @foreach (var emp in Empleados)
+                        {
+                            <option value="@emp.EmpleadoId">@emp.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label">Motivo de Dotación *</label>
+                    <select class="select" @bind="NuevoMotivo">
+                        <option value="Dotacion">Dotacion</option>
+                        <option value="Reposicion">Reposicion</option>
+                        <option value="Deterioro">Deterioro</option>
+                        <option value="Perdida">Perdida</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:8px;padding:14px;margin-bottom:14px;">
+                <div style="font-size:11px;font-weight:700;color:var(--gold-bright);margin-bottom:8px;">AGREGAR ELEMENTO DE PROTECCIÓN</div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                    <div style="flex:1;min-width:200px;">
+                        <label class="form-label">Equipo EPP</label>
+                        <select class="select" @bind="ItemEppId" @bind:after="OnEppChanged">
+                            @foreach (var ep in CatalogoEPP)
+                            {
+                                <option value="@ep.EPPId">@ep.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                    <div style="width:85px;">
+                        <label class="form-label">Cantidad</label>
+                        <input type="number" class="input" @bind="ItemCantidad" />
+                    </div>
+                    <div style="width:105px;">
+                        <label class="form-label">Renovar (Mes)</label>
+                        <input type="number" class="input" @bind="ItemMeses" />
+                    </div>
+                    <button class="btn btn-gold" @onclick="AgregarBorrador"><MonoIcon Name="plus" Size="14" /> Agregar</button>
+                </div>
+                <div style="margin-top:6px;font-size:11px;">
+                    <span style="color:var(--text-muted);">Stock disponible en almacén: </span>
+                    <strong style="color:var(--gold-bright);">@(CatalogoEPP.FirstOrDefault(x => x.EPPId == ItemEppId)?.StockActual.ToString("N0") ?? "0") unid.</strong>
+                </div>
+            </div>
+
+            <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">Equipos incluidos en esta entrega:</div>
+            <div class="table-wrap" style="margin-bottom:12px;">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>EPP</th><th>CANT.</th><th>P. UNIT.</th><th>VENCE APROX.</th><th>QUITAR</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in Borrador)
+                        {
+                            <tr>
+                                <td style="color:var(--gold-bright);font-weight:600;">@b.EPP.Nombre</td>
+                                <td><strong>@b.Cantidad.ToString("N0")</strong></td>
+                                <td style="color:var(--text-secondary);">S/ @b.EPP.PrecioUnitario.ToString("N2")</td>
+                                <td style="color:var(--text-secondary);">@b.Vence.ToString("MM/yyyy")</td>
+                                <td><button class="btn-action" style="color:var(--danger);" @onclick="() => Borrador.Remove(b)">✕</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="margin-bottom:16px;">
+                <label class="form-label">Observaciones / Justificación de Seguridad</label>
+                <textarea class="input" rows="2" @bind="NuevasObs"></textarea>
+            </div>
+
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => ModalNueva = false">Cancelar</button>
+                <button class="btn btn-gold" @onclick="GuardarEntregaAsync">Confirmar Entrega y Descargar Stock</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ActaSeleccionada != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card modal-lg">
+            <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">DOCUMENTO OFICIAL DE CONTROL</div>
+                    <h3 style="margin:2px 0 0;">Cargo de Recepción y Entrega de EPP</h3>
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button class="btn btn-gold" @onclick='() => JS.InvokeVoidAsync("doradoTheme.printDoc")'><MonoIcon Name="print" Size="15" /> Imprimir / PDF</button>
+                    <button class="btn-action" @onclick="() => ActaSeleccionada = null">✕</button>
+                </div>
+            </div>
+
+            <div class="print-sheet">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.5px solid #8C6314;padding-bottom:14px;margin-bottom:16px;">
+                    <div>
+                        <div style="font-size:18px;font-weight:700;color:#8C6314 !important;">PLANTA MINERA DORADO S.A.</div>
+                        <div style="font-size:11px;font-weight:600;color:#555555 !important;">ÁREA DE SEGURIDAD Y ALMACÉN GENERAL</div>
+                        <div style="font-size:9px;color:#777777 !important;">Cumplimiento D.S. N° 024-2016-EM - Reglamento de Seguridad Minera</div>
+                    </div>
+                    <div style="border:1.5px solid #8C6314;border-radius:4px;padding:8px 12px;text-align:center;">
+                        <div style="font-size:11px;font-weight:700;color:#8C6314 !important;">ACTA DE ENTREGA DE EPP</div>
+                        <div style="font-size:13px;font-weight:700;margin-top:2px;">@ActaSeleccionada.Numero</div>
+                    </div>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;margin-bottom:16px;font-size:11.5px;">
+                    <div>
+                        <div style="font-weight:700;color:#444444 !important;font-size:11px;margin-bottom:4px;">DATOS DEL TRABAJADOR:</div>
+                        <div style="font-size:13px;font-weight:700;">@ActaSeleccionada.Empleado?.NombreCompleto</div>
+                        <div style="margin-top:2px;"><strong>DNI:</strong> @ActaSeleccionada.Empleado?.DNI &nbsp;&nbsp; <strong>Cargo:</strong> @ActaSeleccionada.Empleado?.Cargo?.Nombre</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-weight:700;color:#444444 !important;font-size:11px;margin-bottom:4px;">FECHA DE EMISIÓN:</div>
+                        <div style="font-size:12px;font-weight:700;">@ActaSeleccionada.Fecha.ToString("dd/MM/yyyy HH:mm")</div>
+                        <div style="margin-top:2px;"><strong>Motivo:</strong> @ActaSeleccionada.Motivo</div>
+                    </div>
+                </div>
+
+                <table class="print-table">
+                    <thead>
+                        <tr>
+                            <th style="width:88px;">CÓDIGO</th>
+                            <th>DESCRIPCIÓN DEL EQUIPO DE PROTECCIÓN</th>
+                            <th style="width:72px;text-align:center;">TALLA</th>
+                            <th style="width:68px;text-align:center;">CANT.</th>
+                            <th style="width:105px;text-align:center;">RENOVAR EN</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in ActaSeleccionada.Detalles)
+                        {
+                            <tr>
+                                <td><strong>@d.EPP?.Codigo</strong></td>
+                                <td><strong>@d.EPP?.Nombre</strong></td>
+                                <td style="text-align:center;">@(string.IsNullOrEmpty(d.EPP?.Talla) ? "STD" : d.EPP.Talla)</td>
+                                <td style="text-align:center;"><strong>@d.Cantidad.ToString("N0")</strong></td>
+                                <td style="text-align:center;">@(d.FechaVencimiento?.ToString("MM/yyyy") ?? "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div style="background:#F4F4F4 !important;border:1px solid #E0E0E0;border-radius:4px;padding:12px;font-size:9.5px;line-height:1.45;margin:16px 0 36px;color:#555555 !important;">
+                    <strong>DECLARACIÓN Y COMPROMISO DEL TRABAJADOR:</strong> Declaro haber recibido en óptimas condiciones y libre de defectos los Equipos de Protección Personal (EPP) arriba detallados, comprometiéndome a darles un uso correcto y exclusivo para las labores asignadas en Planta Minera Dorado S.A., manteniéndolos limpios e informando oportunamente cualquier deterioro para su reposición inmediata, conforme a los Arts. 95, 96 y 97 del Reglamento de Seguridad y Salud Ocupacional en Minería D.S. 024-2016-EM.
+                </div>
+
+                <div style="display:flex;justify-content:space-around;text-align:center;font-size:10px;margin-top:24px;">
+                    <div style="width:200px;border-top:1px solid #333333;padding-top:6px;">
+                        <strong style="font-size:11px;">FIRMA DEL TRABAJADOR</strong><br />
+                        @ActaSeleccionada.Empleado?.NombreCompleto<br />
+                        <span style="font-size:9px;color:#666666 !important;">DNI: @ActaSeleccionada.Empleado?.DNI</span>
+                    </div>
+                    <div style="width:200px;border-top:1px solid #333333;padding-top:6px;">
+                        <strong style="font-size:11px;">ENTREGADO POR ALMACÉN</strong><br />
+                        Usuario: @(ActaSeleccionada.Usuario?.NombreUsuario ?? "admin")<br />
+                        <span style="font-size:9px;color:#666666 !important;">Seguridad y Control de Inventario</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int UsuarioActualId { get; set; } = 1;
+
+    private record DraftItem(EPP EPP, decimal Cantidad, DateTime Vence);
+
+    private List<EntregaEPP> Todas = new();
+    private List<EPP> CatalogoEPP = new();
+    private List<Empleado> Empleados = new();
+    private List<DraftItem> Borrador = new();
+
+    private string Busqueda = "";
+    private bool SoloPorVencer;
+    private int KpiTotal, KpiTrabajadores, KpiPorVencer;
+    private decimal KpiUnidades;
+
+    private string? Mensaje;
+    private bool EsError;
+
+    private bool ModalNueva;
+    private int NuevoEmpleadoId, ItemEppId, ItemMeses = 6;
+    private string NuevoMotivo = "Dotacion";
+    private string? NuevasObs;
+    private decimal ItemCantidad = 1;
+
+    private EntregaEPP? ActaSeleccionada;
+
+    private IEnumerable<EntregaEPP> Filtradas => Todas.Where(e =>
+        (string.IsNullOrWhiteSpace(Busqueda) ||
+         e.Numero.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+         (e.Empleado?.NombreCompleto.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false) ||
+         (e.Empleado?.DNI.Contains(Busqueda) ?? false) ||
+         e.Detalles.Any(d => d.EPP?.Nombre.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false)) &&
+        (!SoloPorVencer || e.EstadoRenovacion is "Vencido" or "Por Vencer")
+    );
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        Todas = (await scope.ServiceProvider.GetRequiredService<IEntregaEPPService>().GetTodasAsync()).ToList();
+        CatalogoEPP = (await scope.ServiceProvider.GetRequiredService<IEPPService>().GetTodosAsync(true)).ToList();
+        Empleados = (await scope.ServiceProvider.GetRequiredService<IEmpleadoService>().GetTodosAsync(true)).ToList();
+
+        KpiTotal = Todas.Count;
+        KpiUnidades = Todas.SelectMany(x => x.Detalles).Sum(d => d.Cantidad);
+        KpiTrabajadores = Todas.Select(x => x.EmpleadoId).Distinct().Count();
+        KpiPorVencer = Todas.Count(x => x.EstadoRenovacion is "Vencido" or "Por Vencer");
+    }
+
+    private async Task LimpiarAsync()
+    {
+        Busqueda = ""; SoloPorVencer = false;
+        await CargarAsync();
+    }
+
+    private void AbrirNueva()
+    {
+        Borrador.Clear();
+        NuevoEmpleadoId = Empleados.FirstOrDefault()?.EmpleadoId ?? 0;
+        NuevoMotivo = "Dotacion"; NuevasObs = "";
+        var first = CatalogoEPP.FirstOrDefault();
+        ItemEppId = first?.EPPId ?? 0;
+        ItemMeses = first?.VidaUtilMeses ?? 6;
+        ItemCantidad = 1;
+        ModalNueva = true;
+    }
+
+    private void OnEppChanged()
+    {
+        var ep = CatalogoEPP.FirstOrDefault(x => x.EPPId == ItemEppId);
+        if (ep != null) ItemMeses = ep.VidaUtilMeses ?? 6;
+    }
+
+    private void AgregarBorrador()
+    {
+        var ep = CatalogoEPP.FirstOrDefault(x => x.EPPId == ItemEppId);
+        if (ep == null || ItemCantidad <= 0) return;
+        if (ItemCantidad > ep.StockActual)
+        {
+            Mensaje = $"Stock insuficiente. Solo hay {ep.StockActual:N0} unidades disponibles en almacén.";
+            EsError = true;
+            return;
+        }
+        Borrador.RemoveAll(x => x.EPP.EPPId == ep.EPPId);
+        Borrador.Add(new DraftItem(ep, ItemCantidad, DateTime.Today.AddMonths(ItemMeses > 0 ? ItemMeses : 6)));
+        ItemCantidad = 1;
+    }
+
+    private async Task GuardarEntregaAsync()
+    {
+        if (!Borrador.Any()) { Mensaje = "Debe agregar al menos un EPP a la lista de dotación."; EsError = true; return; }
+        var items = Borrador.Select(b => (b.EPP.EPPId, b.Cantidad, b.EPP.PrecioUnitario, (DateTime?)b.Vence)).ToList();
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IEntregaEPPService>()
+            .RegistrarAsync(NuevoEmpleadoId, UsuarioActualId, NuevoMotivo, items, NuevasObs);
+        Mensaje = msg; EsError = !ok;
+        if (ok) { ModalNueva = false; await CargarAsync(); }
+    }
+}

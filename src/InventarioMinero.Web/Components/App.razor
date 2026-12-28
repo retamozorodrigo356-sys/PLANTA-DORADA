@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <title>Planta Minera Dorado S.A. - Control de Inventario y Despacho</title>
+    <link rel="stylesheet" href="app.css?v=3" />
+    <HeadOutlet @rendermode="InteractiveServer" />
+    <script>
+        window.doradoTheme = {
+            init: function () {
+                const saved = localStorage.getItem('dorado_theme') || 'dark';
+                document.documentElement.setAttribute('data-theme', saved);
+                return saved;
+            },
+            set: function (theme) {
+                localStorage.setItem('dorado_theme', theme);
+                document.documentElement.setAttribute('data-theme', theme);
+            },
+            printDoc: function () {
+                window.print();
+            }
+        };
+        (function() {
+            const saved = localStorage.getItem('dorado_theme') || 'dark';
+            document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+</head>
+<body>
+    <Routes @rendermode="InteractiveServer" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>

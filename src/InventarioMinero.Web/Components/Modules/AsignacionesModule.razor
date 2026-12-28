@@ -1,0 +1,311 @@
+@inject IServiceScopeFactory ScopeFactory
+
+<!-- HEADER IDÉNTICO A AsignacionesView.xaml -->
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+    <div>
+        <div class="eyebrow-row">
+            <span class="eyebrow-text">CONTROL DE HERRAMIENTAS</span>
+            <span class="brand-tag">PAÑOL Y CUSTODIA</span>
+        </div>
+        <h2 class="module-title">Préstamos y Asignaciones al Personal Minero</h2>
+        <div class="module-sub">Seguimiento de herramientas entregadas en guardia, retornos, pérdidas y estado físico</div>
+    </div>
+    <button class="btn btn-gold" style="padding:10px 18px;" @onclick="AbrirNuevo">
+        <MonoIcon Name="plus" Size="14" /><span>Nuevo Préstamo de Herramienta</span>
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(Mensaje))
+{
+    <div class="alert @(EsError ? "alert-danger" : "alert-success")">@Mensaje</div>
+}
+
+<!-- 4 KPI CARDS IDÉNTICOS A AsignacionesView.xaml -->
+<div class="kpi-grid-4">
+    <div class="kpi-card">
+        <div class="kpi-title"><MonoIcon Name="tools" Size="14" /><span>PRÉSTAMOS ACTIVOS</span></div>
+        <div class="kpi-value">@KpiActivos</div>
+        <div class="kpi-sub">En poder del personal en mina</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--danger);">
+        <div class="kpi-title" style="color:var(--danger);"><MonoIcon Name="warning" Size="14" /><span>PRÉSTAMOS VENCIDOS</span></div>
+        <div class="kpi-value" style="color:var(--danger);">@KpiVencidos</div>
+        <div class="kpi-sub">Superaron fecha programada de retorno</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-title" style="color:var(--success);"><MonoIcon Name="check" Size="14" /><span>DEVUELTOS HOY</span></div>
+        <div class="kpi-value" style="color:var(--success);">@KpiDevueltosHoy</div>
+        <div class="kpi-sub">Reingresados al pañol hoy</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--gold-bright);">
+        <div class="kpi-title" style="color:var(--gold-bright);"><MonoIcon Name="worker" Size="14" /><span>TRABAJADORES CUSTODIOS</span></div>
+        <div class="kpi-value" style="color:var(--gold-bright);">@KpiTrabajadores</div>
+        <div class="kpi-sub">Personal con custodia asignada</div>
+    </div>
+</div>
+
+<!-- BARRA DE FILTROS -->
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por código de asignación, herramienta, DNI o trabajador..." @bind="Busqueda" @bind:event="oninput" />
+    <select class="select" style="width:220px;" @bind="EstadoFiltro">
+        <option value="Todos">Todos los Estados</option>
+        <option value="Activo">Solo Activos (En Préstamo)</option>
+        <option value="Devuelto">Solo Devueltos</option>
+        <option value="Perdido">Solo Perdidos</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text-secondary);cursor:pointer;">
+        <input type="checkbox" @bind="SoloVencidas" style="accent-color:var(--gold-bright);" /> <MonoIcon Name="warning" Size="14" Style="margin-right:4px;" />Solo Vencidos
+    </label>
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="sync" Size="15" Style="margin-right:4px;" />Actualizar</button>
+    <button class="btn btn-secondary" @onclick="LimpiarAsync">↺ Limpiar</button>
+</div>
+
+<!-- TABLA DE ASIGNACIONES -->
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>N° REGISTRO</th>
+                <th>HERRAMIENTA PRESTADA</th>
+                <th>TRABAJADOR RESPONSABLE</th>
+                <th style="text-align:center;">CANT.</th>
+                <th>FECHA PRÉSTAMO / RETORNO</th>
+                <th>ESTADO</th>
+                <th>ACCIONES</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var a in Filtradas)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@a.Numero</strong></td>
+                    <td>
+                        <div style="font-weight:600;">@(a.Herramienta?.Nombre)</div>
+                        <div style="font-size:11px;margin-top:2px;">
+                            <span style="color:var(--gold-bright);margin-right:8px;">@(a.Herramienta?.Codigo)</span>
+                            <span style="color:var(--text-muted);">@(a.Herramienta?.Marca)</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div style="font-weight:600;">@(a.Empleado?.NombreCompleto)</div>
+                        <div style="font-size:11px;margin-top:2px;">
+                            <span style="color:var(--text-muted);">DNI: </span>
+                            <span style="color:var(--text-secondary);margin-right:8px;">@(a.Empleado?.DNI)</span>
+                            <span style="color:var(--gold-bright);">@(a.Empleado?.Cargo?.Nombre)</span>
+                        </div>
+                    </td>
+                    <td style="text-align:center;"><strong>@a.Cantidad.ToString("N0")</strong></td>
+                    <td style="font-size:11.5px;">
+                        <div><span style="color:var(--text-muted);">Salida: </span><span style="color:var(--text-secondary);">@a.FechaAsignacion.ToString("dd/MM/yyyy HH:mm")</span></div>
+                        @if (a.FechaDevReal.HasValue)
+                        {
+                            <div style="color:var(--success);margin-top:2px;">Retorno: @a.FechaDevReal.Value.ToString("dd/MM/yyyy HH:mm") (@a.CondicionRetorno)</div>
+                        }
+                        else if (a.FechaDevProgramada.HasValue)
+                        {
+                            <div style="color:var(--text-muted);margin-top:2px;">Prog.: @a.FechaDevProgramada.Value.ToString("dd/MM/yyyy")</div>
+                        }
+                    </td>
+                    <td>
+                        <span class="badge @(a.Estado == EstadoAsignacion.Activo ? "badge-gold" : a.Estado == EstadoAsignacion.Devuelto ? "badge-success" : "badge-danger")">
+                            @a.Estado
+                        </span>
+                    </td>
+                    <td>
+                        @if (a.Estado == EstadoAsignacion.Activo)
+                        {
+                            <button class="btn btn-gold btn-sm" @onclick="() => AbrirDevolucion(a)"><MonoIcon Name="return" Size="14" /> Registrar Retorno</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ModalNuevo)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <div>
+                    <div class="eyebrow-text">DESPACHO DE PAÑOL</div>
+                    <h3 style="margin:2px 0 0;">Nuevo Préstamo de Herramienta</h3>
+                </div>
+                <button class="btn-action" @onclick="() => ModalNuevo = false">✕</button>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label class="form-label">Trabajador Minero Responsable *</label>
+                <select class="select" @bind="NuevoEmpleadoId">
+                    @foreach (var e in Empleados)
+                    {
+                        <option value="@e.EmpleadoId">@e.NombreCompleto (DNI: @e.DNI)</option>
+                    }
+                </select>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label class="form-label">Herramienta a Prestar *</label>
+                <select class="select" @bind="NuevaHerramientaId">
+                    @foreach (var h in Herramientas)
+                    {
+                        <option value="@h.HerramientaId">@h.Codigo - @h.Nombre (Disponible: @((h.Stock?.CantidadDisponible ?? 0).ToString("N0")))</option>
+                    }
+                </select>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Cantidad *</label>
+                    <input type="number" step="1" class="input" @bind="NuevaCantidad" />
+                </div>
+                <div>
+                    <label class="form-label">Fecha Programada de Retorno</label>
+                    <input type="date" class="input" @bind="NuevaFechaDev" />
+                </div>
+            </div>
+
+            <div style="margin-bottom:18px;">
+                <label class="form-label">Observaciones / Frente de Labor</label>
+                <textarea class="input" rows="2" @bind="NuevasObs"></textarea>
+            </div>
+
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => ModalNuevo = false">Cancelar</button>
+                <button class="btn btn-gold" @onclick="GuardarPrestamoAsync">Confirmar Préstamo</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ModalDev && AsigDevolver != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">RECEPCIÓN EN PAÑOL</div>
+                    <h3 style="margin:2px 0 0;">Registrar Devolución (@AsigDevolver.Numero)</h3>
+                </div>
+                <button class="btn-action" @onclick="() => ModalDev = false">✕</button>
+            </div>
+
+            <div style="background:var(--bg-input);border:1px solid var(--border-subtle);padding:12px;border-radius:8px;margin-bottom:14px;font-size:13px;">
+                <div><strong>Herramienta:</strong> @AsigDevolver.Herramienta?.Nombre (@AsigDevolver.Cantidad.ToString("N0") und)</div>
+                <div style="margin-top:4px;"><strong>Trabajador:</strong> @AsigDevolver.Empleado?.NombreCompleto</div>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label class="form-label">Condición Física de Retorno *</label>
+                <select class="select" @bind="CondicionRetorno">
+                    <option value="Bueno">Bueno</option>
+                    <option value="Regular">Regular</option>
+                    <option value="Deteriorado">Deteriorado</option>
+                    <option value="Perdido">Perdido</option>
+                </select>
+            </div>
+
+            <div style="margin-bottom:18px;">
+                <label class="form-label">Observaciones de Recepción</label>
+                <textarea class="input" rows="2" @bind="ObsDevolucion"></textarea>
+            </div>
+
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => ModalDev = false">Cancelar</button>
+                <button class="btn btn-gold" @onclick="ProcesarDevolucionAsync">Confirmar Recepción</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int UsuarioActualId { get; set; } = 1;
+
+    private List<AsignacionHerramienta> Todas = new();
+    private List<Herramienta> Herramientas = new();
+    private List<Empleado> Empleados = new();
+
+    private string Busqueda = "";
+    private string EstadoFiltro = "Todos";
+    private bool SoloVencidas;
+
+    private int KpiActivos, KpiVencidos, KpiDevueltosHoy, KpiTrabajadores;
+    private string? Mensaje;
+    private bool EsError;
+
+    private bool ModalNuevo;
+    private int NuevoEmpleadoId, NuevaHerramientaId;
+    private decimal NuevaCantidad = 1;
+    private DateTime NuevaFechaDev = DateTime.Today.AddDays(1);
+    private string? NuevasObs;
+
+    private bool ModalDev;
+    private AsignacionHerramienta? AsigDevolver;
+    private string CondicionRetorno = "Bueno";
+    private string? ObsDevolucion;
+
+    private IEnumerable<AsignacionHerramienta> Filtradas => Todas.Where(a =>
+        (string.IsNullOrWhiteSpace(Busqueda) ||
+         a.Numero.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+         (a.Herramienta?.Nombre.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false) ||
+         (a.Herramienta?.Codigo.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false) ||
+         (a.Empleado?.NombreCompleto.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false) ||
+         (a.Empleado?.DNI.Contains(Busqueda) ?? false)) &&
+        (EstadoFiltro == "Todos" || a.Estado.ToString() == EstadoFiltro) &&
+        (!SoloVencidas || (a.Estado == EstadoAsignacion.Activo && a.FechaDevProgramada.HasValue && a.FechaDevProgramada.Value.Date < DateTime.Today))
+    );
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        Todas = (await scope.ServiceProvider.GetRequiredService<IAsignacionService>().GetTodasAsync()).ToList();
+        Herramientas = (await scope.ServiceProvider.GetRequiredService<IHerramientaService>().GetTodasAsync(true)).ToList();
+        Empleados = (await scope.ServiceProvider.GetRequiredService<IEmpleadoService>().GetTodosAsync(true)).ToList();
+
+        KpiActivos = Todas.Count(a => a.Estado == EstadoAsignacion.Activo);
+        KpiVencidos = Todas.Count(a => a.Estado == EstadoAsignacion.Activo && a.FechaDevProgramada.HasValue && a.FechaDevProgramada.Value.Date < DateTime.Today);
+        KpiDevueltosHoy = Todas.Count(a => a.Estado == EstadoAsignacion.Devuelto && a.FechaDevReal?.Date == DateTime.Today);
+        KpiTrabajadores = Todas.Where(a => a.Estado == EstadoAsignacion.Activo).Select(a => a.EmpleadoId).Distinct().Count();
+    }
+
+    private async Task LimpiarAsync()
+    {
+        Busqueda = ""; EstadoFiltro = "Todos"; SoloVencidas = false;
+        await CargarAsync();
+    }
+
+    private void AbrirNuevo()
+    {
+        NuevoEmpleadoId = Empleados.FirstOrDefault()?.EmpleadoId ?? 0;
+        NuevaHerramientaId = Herramientas.FirstOrDefault()?.HerramientaId ?? 0;
+        NuevaCantidad = 1; NuevaFechaDev = DateTime.Today.AddDays(1); NuevasObs = "";
+        ModalNuevo = true;
+    }
+
+    private async Task GuardarPrestamoAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IAsignacionService>()
+            .AsignarAsync(NuevaHerramientaId, NuevoEmpleadoId, NuevaCantidad, UsuarioActualId, NuevaFechaDev, NuevasObs);
+        Mensaje = msg; EsError = !ok;
+        if (ok) { ModalNuevo = false; await CargarAsync(); }
+    }
+
+    private void AbrirDevolucion(AsignacionHerramienta a)
+    {
+        AsigDevolver = a; CondicionRetorno = "Bueno"; ObsDevolucion = ""; ModalDev = true;
+    }
+
+    private async Task ProcesarDevolucionAsync()
+    {
+        if (AsigDevolver == null) return;
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IAsignacionService>()
+            .RegistrarDevolucionAsync(AsigDevolver.AsignacionId, CondicionRetorno, ObsDevolucion);
+        Mensaje = msg; EsError = !ok;
+        if (ok) { ModalDev = false; await CargarAsync(); }
+    }
+}

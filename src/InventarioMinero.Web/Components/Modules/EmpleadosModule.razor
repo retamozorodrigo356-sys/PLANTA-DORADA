@@ -1,0 +1,300 @@
+@inject IServiceScopeFactory ScopeFactory
+
+<!-- HEADER IDÉNTICO A EmpleadosView.xaml -->
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+    <div>
+        <div class="eyebrow-row">
+            <span class="eyebrow-text">RECURSOS HUMANOS</span>
+            <span class="brand-tag">PLANTA &amp; MINA</span>
+        </div>
+        <h2 class="module-title">Padrón de Personal Minero y Cargos</h2>
+        <div class="module-sub">Registro oficial de operarios, supervisores, cargos de mina y custodios de equipos</div>
+    </div>
+    <div style="display:flex;gap:10px;">
+        <button class="btn btn-secondary" style="padding:10px 14px;" @onclick="() => { NuevoCargoNombre = string.Empty; NuevoCargoDesc = string.Empty; ModalCargo = true; }">
+            <MonoIcon Name="tag" Size="14" /><span>Nuevo Cargo</span>
+        </button>
+        <button class="btn btn-gold" style="padding:10px 18px;" @onclick="AbrirNuevoAsync">
+            <MonoIcon Name="plus" Size="14" /><span>Nuevo Trabajador</span>
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Mensaje))
+{
+    <div class="alert @(EsError ? "alert-danger" : "alert-success")">@Mensaje</div>
+}
+
+<!-- 3 KPI CARDS IDÉNTICOS A EmpleadosView.xaml -->
+<div class="kpi-grid-3">
+    <div class="kpi-card">
+        <div class="kpi-title"><MonoIcon Name="users" Size="14" /><span>TOTAL PERSONAL</span></div>
+        <div class="kpi-value">@Todos.Count</div>
+        <div class="kpi-sub">Trabajadores en planilla y contratistas</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--success);">
+        <div class="kpi-title" style="color:var(--success);"><MonoIcon Name="check" Size="14" /><span>PERSONAL ACTIVO</span></div>
+        <div class="kpi-value" style="color:var(--success);">@Todos.Count(e => e.Activo)</div>
+        <div class="kpi-sub">Habilitados para despacho y labores</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--gold-bright);">
+        <div class="kpi-title" style="color:var(--gold-bright);"><MonoIcon Name="tools" Size="14" /><span>CARGOS MINEROS</span></div>
+        <div class="kpi-value" style="color:var(--gold-bright);">@Cargos.Count</div>
+        <div class="kpi-sub">Ocupaciones y roles operativos</div>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por código, nombres, DNI o área..." @bind="Busqueda" @bind:event="oninput" />
+    <select class="select" style="width:200px;" @bind="CargoFiltroId">
+        <option value="0">Todos los Cargos</option>
+        @foreach (var c in Cargos)
+        {
+            <option value="@c.CargoId">@c.Nombre</option>
+        }
+    </select>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text-secondary);cursor:pointer;">
+        <input type="checkbox" @bind="SoloActivos" style="accent-color:var(--gold-bright);" /> Solo Activos
+    </label>
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="sync" Size="15" Style="margin-right:4px;" />Actualizar</button>
+    <button class="btn btn-secondary" @onclick="LimpiarAsync">↺ Limpiar</button>
+</div>
+
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>CÓDIGO</th>
+                <th>DNI</th>
+                <th>APELLIDOS Y NOMBRES</th>
+                <th>CARGO / OCUPACIÓN</th>
+                <th>ÁREA DE TRABAJO</th>
+                <th style="text-align:center;">ESTADO</th>
+                <th>ACCIONES</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in Filtrados)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@e.Codigo</strong></td>
+                    <td style="font-weight:600;color:var(--text-secondary);">@e.DNI</td>
+                    <td style="font-weight:700;">@e.NombreCompleto</td>
+                    <td><span class="badge-chip-gold">@(e.Cargo?.Nombre)</span></td>
+                    <td style="color:var(--text-secondary);">@(string.IsNullOrEmpty(e.Area) ? "General" : e.Area)</td>
+                    <td style="text-align:center;">
+                        <span class="badge @(e.Activo ? "badge-success" : "badge-danger")">@(e.Activo ? "ACTIVO" : "INACTIVO")</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => AbrirEditar(e)"><MonoIcon Name="edit" Size="13" /> Editar</button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => AlternarAsync(e)"><MonoIcon Name="sync" Size="14" /></button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ModalForm)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">RECURSOS HUMANOS</div>
+                    <h3 style="margin:2px 0 0;">@(EsEdicion ? "Editar Trabajador" : "Registrar Trabajador Minero")</h3>
+                </div>
+                <button class="btn-action" @onclick="() => ModalForm = false">✕</button>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Código</label>
+                    <input class="input" @bind="FormCodigo" readonly="@EsEdicion" />
+                </div>
+                <div>
+                    <label class="form-label">DNI (8 dígitos) *</label>
+                    <input class="input" maxlength="8" @bind="FormDNI" />
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Nombres *</label>
+                    <input class="input" @bind="FormNombres" />
+                </div>
+                <div>
+                    <label class="form-label">Apellidos *</label>
+                    <input class="input" @bind="FormApellidos" />
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Cargo Minero *</label>
+                    <select class="select" @bind="FormCargoId">
+                        @foreach (var c in Cargos)
+                        {
+                            <option value="@c.CargoId">@c.Nombre</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label">Área / Guardia</label>
+                    <input class="input" @bind="FormArea" />
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:18px;">
+                <div>
+                    <label class="form-label">Teléfono de Contacto</label>
+                    <input class="input" @bind="FormTelefono" />
+                </div>
+                <div>
+                    <label class="form-label">Email Corporativo</label>
+                    <input class="input" @bind="FormEmail" />
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => ModalForm = false">Cancelar</button>
+                <button class="btn btn-gold" @onclick="GuardarAsync">Guardar Trabajador</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ModalCargo)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">GESTIÓN DE CARGOS</div>
+                    <h3 style="margin:2px 0 0;">Nuevo Cargo para Planta / Mina</h3>
+                </div>
+                <button class="btn-action" @onclick="() => ModalCargo = false">✕</button>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label class="form-label">Nombre del Cargo *</label>
+                <input class="input" @bind="NuevoCargoNombre" placeholder="Ej: Operador Planta Beneficio, Chancador, Mecánico..." />
+            </div>
+            <div style="margin-bottom:18px;">
+                <label class="form-label">Descripción / Área Funcional</label>
+                <textarea class="input" rows="2" @bind="NuevoCargoDesc"></textarea>
+            </div>
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => ModalCargo = false">Cancelar</button>
+                <button class="btn btn-gold" @onclick="GuardarCargoAsync">Guardar Cargo</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Empleado> Todos = new();
+    private List<Cargo> Cargos = new();
+    private string Busqueda = "";
+    private int CargoFiltroId;
+    private bool SoloActivos = true;
+    private string? Mensaje;
+    private bool EsError;
+
+    private bool ModalForm, EsEdicion;
+    private int FormId, FormCargoId;
+    private string FormCodigo = "", FormNombres = "", FormApellidos = "", FormDNI = "", FormArea = "Operaciones Mina", FormTelefono = "", FormEmail = "";
+
+    private bool ModalCargo;
+    private string NuevoCargoNombre = "";
+    private string? NuevoCargoDesc;
+
+    private IEnumerable<Empleado> Filtrados => Todos.Where(e =>
+        (!SoloActivos || e.Activo) &&
+        (CargoFiltroId == 0 || e.CargoId == CargoFiltroId) &&
+        (string.IsNullOrWhiteSpace(Busqueda) ||
+         e.Codigo.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+         e.NombreCompleto.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+         e.DNI.Contains(Busqueda) ||
+         (e.Area?.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false)));
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        Cargos = (await scope.ServiceProvider.GetRequiredService<ICatalogoService>().GetCargosAsync()).ToList();
+        Todos = (await scope.ServiceProvider.GetRequiredService<IEmpleadoService>().GetTodosAsync(false)).ToList();
+    }
+
+    private async Task LimpiarAsync()
+    {
+        Busqueda = ""; CargoFiltroId = 0; SoloActivos = true;
+        await CargarAsync();
+    }
+
+    private async Task AbrirNuevoAsync()
+    {
+        EsEdicion = false; FormId = 0;
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            FormCodigo = await scope.ServiceProvider.GetRequiredService<IEmpleadoService>().GenerarCodigoAsync();
+        }
+        FormNombres = ""; FormApellidos = ""; FormDNI = ""; FormArea = "Operaciones Mina"; FormTelefono = ""; FormEmail = "";
+        FormCargoId = Cargos.FirstOrDefault()?.CargoId ?? 1;
+        ModalForm = true;
+    }
+
+    private void AbrirEditar(Empleado e)
+    {
+        EsEdicion = true; FormId = e.EmpleadoId; FormCodigo = e.Codigo;
+        FormNombres = e.Nombres; FormApellidos = e.Apellidos; FormDNI = e.DNI;
+        FormCargoId = e.CargoId; FormArea = e.Area ?? ""; FormTelefono = e.Telefono ?? ""; FormEmail = e.Email ?? "";
+        ModalForm = true;
+    }
+
+    private async Task GuardarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<IEmpleadoService>();
+        var emp = new Empleado
+        {
+            EmpleadoId = FormId, Codigo = FormCodigo, Nombres = FormNombres, Apellidos = FormApellidos,
+            DNI = FormDNI, CargoId = FormCargoId, Area = FormArea, Telefono = FormTelefono, Email = FormEmail,
+            FechaIngreso = DateTime.Today, Activo = true
+        };
+        if (EsEdicion)
+        {
+            var (ok, msg) = await svc.ActualizarAsync(emp);
+            Mensaje = msg; EsError = !ok;
+            if (ok) { ModalForm = false; await CargarAsync(); }
+        }
+        else
+        {
+            var (ok, msg, _) = await svc.CrearAsync(emp);
+            Mensaje = msg; EsError = !ok;
+            if (ok) { ModalForm = false; await CargarAsync(); }
+        }
+    }
+
+    private async Task AlternarAsync(Empleado e)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IEmpleadoService>().ActivarDesactivarAsync(e.EmpleadoId);
+        Mensaje = msg; EsError = !ok;
+        await CargarAsync();
+    }
+
+    private async Task GuardarCargoAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg, nuevo) = await scope.ServiceProvider.GetRequiredService<ICatalogoService>()
+            .CrearCargoAsync(NuevoCargoNombre, NuevoCargoDesc);
+        Mensaje = msg; EsError = !ok;
+        if (ok)
+        {
+            ModalCargo = false;
+            await CargarAsync();
+            if (nuevo != null) FormCargoId = nuevo.CargoId;
+        }
+    }
+}

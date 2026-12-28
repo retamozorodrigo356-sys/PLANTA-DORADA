@@ -1,0 +1,237 @@
+@inject IServiceScopeFactory ScopeFactory
+
+<!-- HEADER IDÉNTICO A UsuariosView.xaml -->
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+    <div>
+        <div class="eyebrow-row">
+            <span class="eyebrow-text">SEGURIDAD Y ACCESOS</span>
+            <span class="brand-tag">CONTROL DE USUARIOS</span>
+        </div>
+        <h2 class="module-title">Cuentas de Usuario y Roles del Sistema</h2>
+        <div class="module-sub">Administración de credenciales, roles de acceso a terminales LAN y permisos de operación</div>
+    </div>
+    <button class="btn btn-gold" style="padding:10px 18px;" @onclick="AbrirNuevo">
+        <MonoIcon Name="plus" Size="14" /><span>Nueva Cuenta de Usuario</span>
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(Mensaje))
+{
+    <div class="alert @(EsError ? "alert-danger" : "alert-success")">@Mensaje</div>
+}
+
+<!-- 3 KPI CARDS IDÉNTICOS A UsuariosView.xaml -->
+<div class="kpi-grid-3">
+    <div class="kpi-card">
+        <div class="kpi-title"><MonoIcon Name="lock" Size="14" /><span>TOTAL CUENTAS</span></div>
+        <div class="kpi-value">@Usuarios.Count</div>
+        <div class="kpi-sub">Usuarios registrados en el sistema</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--success);">
+        <div class="kpi-title" style="color:var(--success);"><MonoIcon Name="check" Size="14" /><span>CUENTAS ACTIVAS</span></div>
+        <div class="kpi-value" style="color:var(--success);">@Usuarios.Count(u => u.Activo)</div>
+        <div class="kpi-sub">Habilitadas para iniciar sesión</div>
+    </div>
+    <div class="kpi-card" style="border-color:var(--gold-bright);">
+        <div class="kpi-title" style="color:var(--gold-bright);"><MonoIcon Name="star" Size="14" /><span>ADMINISTRADORES</span></div>
+        <div class="kpi-value" style="color:var(--gold-bright);">@Usuarios.Count(u => u.RolId == 1 && u.Activo)</div>
+        <div class="kpi-sub">Acceso total y configuración</div>
+    </div>
+</div>
+
+<!-- BARRA DE FILTROS -->
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por nombre de usuario, trabajador o rol..." @bind="Busqueda" @bind:event="oninput" />
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="sync" Size="15" Style="margin-right:4px;" />Actualizar</button>
+</div>
+
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>USUARIO</th>
+                <th>TRABAJADOR ASOCIADO</th>
+                <th>ROL DE ACCESO</th>
+                <th>ÚLTIMO ACCESO</th>
+                <th style="text-align:center;">ESTADO</th>
+                <th>ACCIONES</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in Filtrados)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@u.NombreUsuario</strong></td>
+                    <td>
+                        <div style="font-weight:600;">@(u.Empleado?.NombreCompleto ?? "Sin Asignar")</div>
+                        <div style="font-size:11px;margin-top:2px;">
+                            <span style="color:var(--text-muted);">DNI: </span>
+                            <span style="color:var(--text-secondary);margin-right:8px;">@(u.Empleado?.DNI ?? "-")</span>
+                            <span style="color:var(--gold-bright);">@(u.Empleado?.Cargo?.Nombre)</span>
+                        </div>
+                    </td>
+                    <td><span class="badge-chip-gold">@(u.Rol?.Nombre ?? "Usuario")</span></td>
+                    <td style="color:var(--text-secondary);">@(u.UltimoAcceso?.ToString("dd/MM/yyyy HH:mm") ?? "Nunca")</td>
+                    <td style="text-align:center;">
+                        <span class="badge @(u.Activo ? "badge-success" : "badge-danger")">@(u.Activo ? "ACTIVO" : "INACTIVO")</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => AbrirReset(u)"><MonoIcon Name="key" Size="14" /> Clave</button>
+                        <button class="btn btn-secondary btn-sm" title="Activar o desactivar cuenta" @onclick="() => AlternarAsync(u)"><MonoIcon Name="sync" Size="14" /></button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ModalNuevo)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">SEGURIDAD Y ACCESOS</div>
+                    <h3 style="margin:2px 0 0;">Crear Cuenta de Usuario</h3>
+                </div>
+                <button class="btn-action" @onclick="() => ModalNuevo = false">✕</button>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label class="form-label">Trabajador Asociado *</label>
+                <select class="select" @bind="NuevoEmpId">
+                    @foreach (var e in Empleados)
+                    {
+                        <option value="@e.EmpleadoId">@e.NombreCompleto (DNI: @e.DNI)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Nombre de Usuario *</label>
+                    <input class="input" @bind="NuevoUser" />
+                </div>
+                <div>
+                    <label class="form-label">Rol del Sistema *</label>
+                    <select class="select" @bind="NuevoRolId">
+                        @foreach (var r in Roles)
+                        {
+                            <option value="@r.RolId">@r.Nombre</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div style="margin-bottom:18px;">
+                <label class="form-label">Contraseña Inicial (mín. 4 caracteres) *</label>
+                <input type="password" class="input" @bind="NuevoPass" />
+            </div>
+
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => ModalNuevo = false">Cancelar</button>
+                <button class="btn btn-gold" @onclick="GuardarNuevoAsync">Crear Usuario</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (TargetPass != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div>
+                    <div class="eyebrow-text">RESTABLECER CREDENCIAL</div>
+                    <h3 style="margin:2px 0 0;">Cambiar Contraseña (@TargetPass.NombreUsuario)</h3>
+                </div>
+                <button class="btn-action" @onclick="() => TargetPass = null">✕</button>
+            </div>
+            <div style="margin-bottom:18px;">
+                <label class="form-label">Nueva Contraseña *</label>
+                <input type="password" class="input" @bind="ResetPass" />
+            </div>
+            <div class="grid-2">
+                <button class="btn btn-secondary" @onclick="() => TargetPass = null">Cancelar</button>
+                <button class="btn btn-gold" @onclick="GuardarResetAsync"><MonoIcon Name="key" Size="14" /> Actualizar Clave</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int UsuarioActualId { get; set; } = 1;
+
+    private List<Usuario> Usuarios = new();
+    private List<Empleado> Empleados = new();
+    private List<Rol> Roles = new();
+    private string Busqueda = "";
+    private string? Mensaje;
+    private bool EsError;
+
+    private bool ModalNuevo;
+    private int NuevoEmpId, NuevoRolId = 2;
+    private string NuevoUser = "", NuevoPass = "";
+
+    private Usuario? TargetPass;
+    private string ResetPass = "";
+
+    private IEnumerable<Usuario> Filtrados => Usuarios.Where(u =>
+        string.IsNullOrWhiteSpace(Busqueda) ||
+        u.NombreUsuario.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+        (u.Empleado?.NombreCompleto.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (u.Rol?.Nombre.Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        Usuarios = (await scope.ServiceProvider.GetRequiredService<IUsuarioService>().GetTodosAsync()).ToList();
+        Empleados = (await scope.ServiceProvider.GetRequiredService<IEmpleadoService>().GetTodosAsync(true)).ToList();
+        Roles = (await scope.ServiceProvider.GetRequiredService<ICatalogoService>().GetRolesAsync()).ToList();
+    }
+
+    private void AbrirNuevo()
+    {
+        NuevoEmpId = Empleados.FirstOrDefault()?.EmpleadoId ?? 0;
+        NuevoRolId = Roles.FirstOrDefault(r => r.RolId == 2)?.RolId ?? 1;
+        NuevoUser = ""; NuevoPass = "";
+        ModalNuevo = true;
+    }
+
+    private async Task GuardarNuevoAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var u = new Usuario { EmpleadoId = NuevoEmpId, NombreUsuario = NuevoUser.Trim(), RolId = NuevoRolId, Activo = true };
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IUsuarioService>().CrearAsync(u, NuevoPass);
+        Mensaje = msg; EsError = !ok;
+        if (ok) { ModalNuevo = false; await CargarAsync(); }
+    }
+
+    private void AbrirReset(Usuario u) { TargetPass = u; ResetPass = ""; }
+
+    private async Task GuardarResetAsync()
+    {
+        if (TargetPass == null) return;
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IUsuarioService>()
+            .CambiarPasswordAsync(TargetPass.UsuarioId, string.Empty, ResetPass);
+        Mensaje = msg; EsError = !ok;
+        if (ok) TargetPass = null;
+    }
+
+    private async Task AlternarAsync(Usuario u)
+    {
+        if (u.Activo && u.UsuarioId == UsuarioActualId)
+        {
+            Mensaje = "No puede desactivar su propia cuenta con sesión activa.";
+            EsError = true;
+            return;
+        }
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IUsuarioService>().ActivarDesactivarAsync(u.UsuarioId);
+        Mensaje = msg; EsError = !ok;
+        await CargarAsync();
+    }
+}

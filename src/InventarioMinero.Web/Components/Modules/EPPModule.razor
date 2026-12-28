@@ -1,0 +1,383 @@
+@inject IServiceScopeFactory ScopeFactory
+
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+    <div>
+        <h2 class="module-title"><MonoIcon Name="vest" Size="20" Style="margin-right:8px;" />Equipos de Protección Personal (EPP)</h2>
+        <div class="module-sub" style="margin-left:32px;">Catálogo de seguridad industrial minera, control de tallas, vida útil reglamentaria y stock de reposición</div>
+    </div>
+    <div style="display:flex;gap:10px;">
+        <button class="btn btn-secondary" style="padding:10px 14px;" @onclick="AbrirModalCategoria"><MonoIcon Name="tag" Size="14" /> + Categoría</button>
+        <button class="btn btn-gold" style="padding:10px 18px;" @onclick="AbrirNuevoAsync">+ Nuevo EPP</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Feedback))
+{
+    <div class="alert @(FeedbackOk ? "alert-success" : "alert-danger")">@Feedback</div>
+}
+
+<div class="kpi-grid-3">
+    <div class="kpi-card shadow">
+        <div class="kpi-title">TOTAL TIPOS DE EPP EN CATÁLOGO</div>
+        <div class="kpi-value">@TotalEPPs</div>
+    </div>
+    <div class="kpi-card shadow">
+        <div class="kpi-title">UNIDADES DISPONIBLES EN ALMACÉN</div>
+        <div class="kpi-value" style="color:var(--gold-bright);">@TotalStock.ToString("N0") Und</div>
+    </div>
+    <div class="kpi-card shadow" style="border-color:var(--warning);">
+        <div class="kpi-title" style="color:var(--warning);">ALERTAS DE STOCK MÍNIMO / CRÍTICO</div>
+        <div class="kpi-value" style="color:var(--warning);">@AlertasBajo</div>
+    </div>
+</div>
+
+<div class="filter-bar">
+    <input class="input" style="flex:1;min-width:220px;" placeholder="Buscar por código, nombre, marca o talla..." @bind="Busqueda" @bind:event="oninput" />
+    <select class="select" style="width:220px;" @bind="CategoriaFiltroId" @bind:after="CargarAsync">
+        <option value="0">Todas las Categorías</option>
+        @foreach (var c in Categorias)
+        {
+            <option value="@c.CategoriaId">@c.Nombre</option>
+        }
+    </select>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+        <input type="checkbox" @bind="SoloBajoStock" @bind:after="CargarAsync" /> <MonoIcon Name="warning" Size="14" Style="margin-right:4px;" />Solo Stock Bajo
+    </label>
+    <button class="btn btn-secondary" @onclick="CargarAsync"><MonoIcon Name="search" Size="14" /> Buscar</button>
+    <button class="btn btn-secondary" @onclick="LimpiarAsync">↺ Limpiar</button>
+</div>
+
+<div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Código</th>
+                <th>Equipo de Protección</th>
+                <th>Categoría</th>
+                <th>Talla</th>
+                <th>Vida Útil</th>
+                <th>Stock Mín.</th>
+                <th>Stock Actual</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in ListaEPP)
+            {
+                <tr>
+                    <td><strong style="color:var(--gold-bright);">@e.Codigo</strong></td>
+                    <td>
+                        <div style="font-weight:700;">@e.Nombre</div>
+                        @if (!string.IsNullOrEmpty(e.Marca))
+                        {
+                            <div style="font-size:11px;color:var(--text-muted);">Marca: @e.Marca</div>
+                        }
+                    </td>
+                    <td><span class="badge badge-neutral">@(e.Categoria?.Nombre ?? "-")</span></td>
+                    <td>@(string.IsNullOrEmpty(e.Talla) ? "STD" : e.Talla)</td>
+                    <td>@(e.VidaUtilMeses ?? 6) meses</td>
+                    <td>@e.StockMinimo.ToString("N0")</td>
+                    <td><strong>@e.StockActual.ToString("N0") @(e.Unidad?.Codigo)</strong></td>
+                    <td>
+                        <span class="badge @(e.EstadoCalculado == "Óptimo" ? "badge-success" : e.EstadoCalculado == "Stock Bajo" ? "badge-warning" : "badge-danger")">
+                            ● @e.EstadoCalculado
+                        </span>
+                    </td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => AbrirEditar(e)"><MonoIcon Name="edit" Size="13" /></button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => CambiarEstadoAsync(e)">@if (e.Activo) { <MonoIcon Name="ban" Size="13" /> } else { <MonoIcon Name="check" Size="13" /> }</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ModalFormOpen)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <h3 style="margin:0;color:var(--gold-bright);">@(EsEdicion ? "Editar Equipo EPP" : "Nuevo Equipo de Protección (EPP)")</h3>
+                <button class="btn btn-secondary btn-sm" @onclick="() => ModalFormOpen = false">✕</button>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Código</label>
+                    <input class="input" @bind="FormCodigo" readonly="@EsEdicion" />
+                </div>
+                <div>
+                    <label class="form-label">Nombre del EPP *</label>
+                    <input class="input" @bind="FormNombre" />
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Categoría *</label>
+                    <select class="select" @bind="FormCategoriaId">
+                        @foreach (var c in Categorias)
+                        {
+                            <option value="@c.CategoriaId">@c.Nombre</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label">Unidad *</label>
+                    <select class="select" @bind="FormUnidadId">
+                        @foreach (var u in Unidades)
+                        {
+                            <option value="@u.UnidadId">@u.Nombre (@u.Codigo)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid-3" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Marca</label>
+                    <input class="input" @bind="FormMarca" />
+                </div>
+                <div>
+                    <label class="form-label">Talla</label>
+                    <input class="input" @bind="FormTalla" placeholder="S, M, L, 42..." />
+                </div>
+                <div>
+                    <label class="form-label">Vida Útil (Mes)</label>
+                    <input type="number" class="input" @bind="FormVidaUtil" />
+                </div>
+            </div>
+
+            <div class="grid-3" style="margin-bottom:12px;">
+                <div>
+                    <label class="form-label">Stock Mínimo *</label>
+                    <input type="number" class="input" @bind="FormStockMinimo" />
+                </div>
+                <div>
+                    <label class="form-label">Stock Actual *</label>
+                    <input type="number" class="input" @bind="FormStockActual" />
+                </div>
+                <div>
+                    <label class="form-label">Precio Ref. (S/)</label>
+                    <input type="number" step="0.01" class="input" @bind="FormPrecio" />
+                </div>
+            </div>
+
+            <div style="margin-bottom:16px;">
+                <label class="form-label">Observaciones / Normativa (ANSI / IRAM)</label>
+                <textarea class="input" rows="2" @bind="FormDescripcion"></textarea>
+            </div>
+
+            <div style="display:flex;gap:10px;">
+                <button class="btn btn-gold" style="flex:1;" @onclick="GuardarAsync"><MonoIcon Name="save" Size="15" /> Guardar Equipo EPP</button>
+                <button class="btn btn-secondary" @onclick="() => ModalFormOpen = false">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ModalCatOpen)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;color:var(--gold-bright);">Nueva Categoría de EPP / Desactivar</h3>
+                <button class="btn btn-secondary btn-sm" @onclick="() => ModalCatOpen = false">✕</button>
+            </div>
+
+            <div style="margin-bottom:10px;">
+                <label class="form-label">Nombre de la Categoría *</label>
+                <input class="input" @bind="NuevaCatNombre" placeholder="Ej: Protección contra Caídas..." />
+            </div>
+            <div style="margin-bottom:14px;">
+                <label class="form-label">Descripción (Opcional)</label>
+                <input class="input" @bind="NuevaCatDesc" />
+            </div>
+            <div style="display:flex;gap:10px;margin-bottom:16px;">
+                <button class="btn btn-gold" style="flex:1;" @onclick="GuardarCategoriaAsync"><MonoIcon Name="save" Size="15" /> Guardar Categoría</button>
+                <button class="btn btn-secondary" @onclick="() => ModalCatOpen = false">Cerrar</button>
+            </div>
+
+            <div class="form-label">Categorías Registradas</div>
+            <div style="max-height:200px;overflow-y:auto;border:1px solid var(--border-subtle);border-radius:8px;">
+                @foreach (var c in CategoriasGestion)
+                {
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border-subtle);">
+                        <span style="font-weight:600;">@c.Nombre</span>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <span class="badge @(c.Activo ? "badge-success" : "badge-danger")">@(c.Activo ? "Activa" : "Inactiva")</span>
+                            <button class="btn btn-secondary btn-sm" @onclick="() => AlternarCategoriaAsync(c)">
+                                @(c.Activo ? "Desactivar" : "Activar")
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<EPP> ListaEPP = new();
+    private List<Categoria> Categorias = new();
+    private List<Categoria> CategoriasGestion = new();
+    private List<UnidadMedida> Unidades = new();
+
+    private string Busqueda = "";
+    private int CategoriaFiltroId;
+    private bool SoloBajoStock;
+
+    private int TotalEPPs;
+    private decimal TotalStock;
+    private int AlertasBajo;
+
+    private string? Feedback;
+    private bool FeedbackOk;
+
+    private bool ModalFormOpen;
+    private bool EsEdicion;
+    private int FormId;
+    private string FormCodigo = "";
+    private string FormNombre = "";
+    private string? FormDescripcion;
+    private string? FormMarca;
+    private string? FormTalla;
+    private int? FormVidaUtil = 6;
+    private int FormCategoriaId;
+    private int FormUnidadId;
+    private decimal FormStockMinimo = 10;
+    private decimal FormStockActual = 20;
+    private decimal FormPrecio;
+    private bool FormActivo = true;
+
+    private bool ModalCatOpen;
+    private string NuevaCatNombre = "";
+    private string? NuevaCatDesc;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarCatalogosAsync();
+        await CargarAsync();
+    }
+
+    private async Task CargarCatalogosAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var catSvc = scope.ServiceProvider.GetRequiredService<ICatalogoService>();
+        Categorias = (await catSvc.GetCategoriasAsync(TipoCategoria.EPP, true)).ToList();
+        CategoriasGestion = (await catSvc.GetCategoriasAsync(TipoCategoria.EPP, false)).ToList();
+
+        var permitidas = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "UND", "PAR", "JGO", "CJA" };
+        Unidades = (await catSvc.GetUnidadesMedidaAsync()).Where(u => permitidas.Contains(u.Codigo)).ToList();
+    }
+
+    private async Task CargarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<IEPPService>();
+        var todos = (await svc.GetTodosAsync(true)).ToList();
+        TotalEPPs = todos.Count;
+        TotalStock = todos.Sum(e => e.StockActual);
+        AlertasBajo = todos.Count(e => e.StockActual <= e.StockMinimo);
+
+        int? catId = CategoriaFiltroId > 0 ? CategoriaFiltroId : null;
+        ListaEPP = (await svc.BuscarAvanzadoAsync(Busqueda, catId, SoloBajoStock)).ToList();
+    }
+
+    private async Task LimpiarAsync()
+    {
+        Busqueda = ""; CategoriaFiltroId = 0; SoloBajoStock = false;
+        await CargarAsync();
+    }
+
+    private async Task AbrirNuevoAsync()
+    {
+        EsEdicion = false; FormId = 0;
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            FormCodigo = await scope.ServiceProvider.GetRequiredService<IEPPService>().GenerarCodigoAsync();
+        }
+        FormNombre = ""; FormDescripcion = ""; FormMarca = ""; FormTalla = "";
+        FormVidaUtil = 6; FormStockMinimo = 10; FormStockActual = 20; FormPrecio = 0; FormActivo = true;
+        FormCategoriaId = Categorias.FirstOrDefault()?.CategoriaId ?? 0;
+        FormUnidadId = Unidades.FirstOrDefault()?.UnidadId ?? 0;
+        ModalFormOpen = true;
+    }
+
+    private void AbrirEditar(EPP e)
+    {
+        EsEdicion = true; FormId = e.EPPId; FormCodigo = e.Codigo; FormNombre = e.Nombre;
+        FormDescripcion = e.Descripcion; FormMarca = e.Marca; FormTalla = e.Talla;
+        FormVidaUtil = e.VidaUtilMeses; FormCategoriaId = e.CategoriaId; FormUnidadId = e.UnidadId;
+        FormStockMinimo = e.StockMinimo; FormStockActual = e.StockActual; FormPrecio = e.PrecioUnitario;
+        FormActivo = e.Activo;
+        ModalFormOpen = true;
+    }
+
+    private async Task GuardarAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<IEPPService>();
+        var entity = new EPP
+        {
+            EPPId = FormId, Codigo = FormCodigo.Trim(), Nombre = FormNombre.Trim(),
+            Descripcion = FormDescripcion?.Trim(), Marca = FormMarca?.Trim(), Talla = FormTalla?.Trim(),
+            VidaUtilMeses = FormVidaUtil, CategoriaId = FormCategoriaId, UnidadId = FormUnidadId,
+            StockMinimo = FormStockMinimo, StockActual = FormStockActual,
+            PrecioUnitario = FormPrecio, Activo = FormActivo
+        };
+
+        if (EsEdicion)
+        {
+            var (ok, msg) = await svc.ActualizarAsync(entity);
+            Feedback = msg; FeedbackOk = ok;
+            if (ok) { ModalFormOpen = false; await CargarAsync(); }
+        }
+        else
+        {
+            var (ok, msg, _) = await svc.CrearAsync(entity);
+            Feedback = msg; FeedbackOk = ok;
+            if (ok) { ModalFormOpen = false; await CargarAsync(); }
+        }
+    }
+
+    private async Task CambiarEstadoAsync(EPP e)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IEPPService>().ActivarDesactivarAsync(e.EPPId);
+        Feedback = msg; FeedbackOk = ok;
+        await CargarAsync();
+    }
+
+    private async Task AbrirModalCategoria()
+    {
+        NuevaCatNombre = ""; NuevaCatDesc = "";
+        await CargarCatalogosAsync();
+        ModalCatOpen = true;
+    }
+
+    private async Task GuardarCategoriaAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg, cat) = await scope.ServiceProvider.GetRequiredService<ICatalogoService>()
+            .CrearCategoriaAsync(NuevaCatNombre, TipoCategoria.EPP, NuevaCatDesc);
+        Feedback = msg; FeedbackOk = ok;
+        if (ok)
+        {
+            NuevaCatNombre = ""; NuevaCatDesc = "";
+            await CargarCatalogosAsync();
+            if (cat != null) FormCategoriaId = cat.CategoriaId;
+        }
+    }
+
+    private async Task AlternarCategoriaAsync(Categoria c)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<ICatalogoService>().ActivarDesactivarCategoriaAsync(c.CategoriaId);
+        Feedback = msg; FeedbackOk = ok;
+        if (CategoriaFiltroId == c.CategoriaId) CategoriaFiltroId = 0;
+        await CargarCatalogosAsync();
+    }
+}
