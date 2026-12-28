@@ -1,4 +1,4 @@
-﻿IF DB_ID(N'InventarioMineroDoradoSA') IS NULL
+IF DB_ID(N'InventarioMineroDoradoSA') IS NULL
 BEGIN
     CREATE DATABASE [InventarioMineroDoradoSA];
 END;

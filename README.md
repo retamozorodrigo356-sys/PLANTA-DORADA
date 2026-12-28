@@ -57,7 +57,7 @@ El sistema permite encender un servidor web en **Docker** con un enlace público
 
 ### Instalación en otra PC (Automática - Recomendada)
 1. Copiar o clonar este repositorio (`git clone https://github.com/retamozorodrigo356-sys/PLANTA-DORADA.git`).
-2. Hacer doble clic en **`INSTALADOR_COMPLETO_DORADO.bat`** y aceptar el permiso de Administrador una sola vez.
+2. Hacer doble clic en **`INSTALADOR_COMPLETO_DORADO.exe`** *(con el ícono corporativo de Cia. Minera Plata Dorada S.A.; también disponible `INSTALADOR_COMPLETO_DORADO.bat` como alternativa)* y aceptar el permiso de Administrador una sola vez.
 3. Pulsar **`▶ INSTALAR Y CONFIGURAR TODO`**. El instalador maestro:
    - Instala automáticamente lo que falte: **.NET 8 Desktop Runtime**, **SQL Server 2022 Express**, **SQL Server Management Studio (SSMS en Español)**, **WSL 2** y **Docker Desktop**.
    - Copia el sistema a `C:\PlantaMineraDorado` y crea acceso directo en el Escritorio y Menú Inicio.

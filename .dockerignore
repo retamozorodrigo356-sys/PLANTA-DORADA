@@ -7,6 +7,7 @@ src/InventarioMinero.WPF/
 Instaladores/
 Backups/
 scripts/
+INSTALADOR_COMPLETO_DORADO.exe
 *.bak
 *.log
 *.user

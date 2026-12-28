@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$InstallDir = "C:\PlantaMineraDorado",
     [switch]$ResumeDocker,
     [switch]$Unattended,
@@ -689,8 +689,10 @@ function Install-And-PreloadDockerStep([string]$targetDir) {
 
     # 4. Si se habilitaron caracteristicas de virtualizacion, programar continuacion post-reinicio
     if ($needsReboot -and -not $ResumeDocker) {
-        $batPath = Join-Path $targetDir "INSTALADOR_COMPLETO_DORADO.bat"
-        Set-ItemProperty -Path $RunOnceKey -Name $RunOnceName -Value "`"$batPath`" -ResumeDocker" -Type String
+        $exeInstaller = Join-Path $targetDir "INSTALADOR_COMPLETO_DORADO.exe"
+        $batInstaller = Join-Path $targetDir "INSTALADOR_COMPLETO_DORADO.bat"
+        $resumeTarget = if (Test-Path $exeInstaller) { "`"$exeInstaller`" -ResumeDocker" } else { "`"$batInstaller`" -ResumeDocker" }
+        Set-ItemProperty -Path $RunOnceKey -Name $RunOnceName -Value $resumeTarget -Type String
         Write-Log "Se requiere 1 reinicio de Windows para activar WSL 2 y Docker Desktop." "Yellow"
         Write-Log "Al encender la PC se terminara automaticamente de cargar la imagen en Docker." "Yellow"
         return [PSCustomObject]@{ NeedsReboot = $true; Preloaded = $false }
@@ -802,35 +804,68 @@ $textSec = [System.Drawing.Color]::FromArgb(155, 163, 175)
 $btnDark = [System.Drawing.Color]::FromArgb(42, 52, 66)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Instalador Maestro - Planta Minera Dorado S.A."
-$form.Size = New-Object System.Drawing.Size(780, 600)
+$form.Text = "Instalador Maestro - Cia. Minera Plata Dorada S.A."
+$form.Size = New-Object System.Drawing.Size(780, 670)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
 $form.BackColor = $bgMain
 $form.ForeColor = $textPrimary
 
-# Header
-$lblBrand = New-Object System.Windows.Forms.Label
-$lblBrand.Text = "PLANTA MINERA DORADO S.A."
-$lblBrand.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
-$lblBrand.ForeColor = $gold
-$lblBrand.Location = New-Object System.Drawing.Point(24, 18)
-$lblBrand.AutoSize = $true
-$form.Controls.Add($lblBrand)
+# Icono corporativo de la ventana y barra de tareas
+$icoAssetPath = Join-Path $ScriptDir "assets\instalador_dorado.ico"
+if (Test-Path $icoAssetPath) {
+    try {
+        $form.Icon = New-Object System.Drawing.Icon($icoAssetPath)
+    } catch {}
+}
+
+# Banner corporativo superior con borde dorado fino
+$bannerBorder = New-Object System.Windows.Forms.Panel
+$bannerBorder.BackColor = $gold
+$bannerBorder.Location = New-Object System.Drawing.Point(24, 16)
+$bannerBorder.Size = New-Object System.Drawing.Size(716, 98)
+$form.Controls.Add($bannerBorder)
+
+$bannerInner = New-Object System.Windows.Forms.Panel
+$bannerInner.BackColor = [System.Drawing.Color]::White
+$bannerInner.Location = New-Object System.Drawing.Point(1, 1)
+$bannerInner.Size = New-Object System.Drawing.Size(714, 96)
+$bannerBorder.Controls.Add($bannerInner)
+
+$bannerAssetPath = Join-Path $ScriptDir "assets\logo_banner.png"
+if (Test-Path $bannerAssetPath) {
+    $picBanner = New-Object System.Windows.Forms.PictureBox
+    $picBanner.Location = New-Object System.Drawing.Point(12, 6)
+    $picBanner.Size = New-Object System.Drawing.Size(690, 84)
+    $picBanner.SizeMode = [System.Windows.Forms.PictureBoxSizeMode]::Zoom
+    $picBanner.BackColor = [System.Drawing.Color]::White
+    $bannerBytes = [System.IO.File]::ReadAllBytes($bannerAssetPath)
+    $bannerMs = New-Object System.IO.MemoryStream(,$bannerBytes)
+    $picBanner.Image = [System.Drawing.Image]::FromStream($bannerMs)
+    $bannerInner.Controls.Add($picBanner)
+} else {
+    $lblFallback = New-Object System.Windows.Forms.Label
+    $lblFallback.Text = "CIA. MINERA PLATA DORADA S.A."
+    $lblFallback.Font = New-Object System.Drawing.Font("Segoe UI", 18, [System.Drawing.FontStyle]::Bold)
+    $lblFallback.ForeColor = [System.Drawing.Color]::FromArgb(184, 130, 32)
+    $lblFallback.Dock = "Fill"
+    $lblFallback.TextAlign = "MiddleCenter"
+    $bannerInner.Controls.Add($lblFallback)
+}
 
 $lblTitle = New-Object System.Windows.Forms.Label
 $lblTitle.Text = "Instalador Maestro Automatizado (Sistema + SQL Server + SSMS + Docker)"
-$lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 13.5, [System.Drawing.FontStyle]::Bold)
+$lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 12.5, [System.Drawing.FontStyle]::Bold)
 $lblTitle.ForeColor = $textPrimary
-$lblTitle.Location = New-Object System.Drawing.Point(24, 40)
+$lblTitle.Location = New-Object System.Drawing.Point(24, 124)
 $lblTitle.AutoSize = $true
 $form.Controls.Add($lblTitle)
 
 # Tarjeta de opciones
 $panelOpts = New-Object System.Windows.Forms.Panel
 $panelOpts.BackColor = $bgCard
-$panelOpts.Location = New-Object System.Drawing.Point(24, 80)
+$panelOpts.Location = New-Object System.Drawing.Point(24, 156)
 $panelOpts.Size = New-Object System.Drawing.Size(716, 132)
 $form.Controls.Add($panelOpts)
 
@@ -896,7 +931,7 @@ $panelOpts.Controls.Add($lblSummary)
 # Estado y barra de progreso
 $lblStatus = New-Object System.Windows.Forms.Label
 $lblStatus.Text = if ($ResumeDocker) { "Reanudando configuracion y precarga de Docker tras el reinicio..." } else { "Listo para instalar y configurar todo automaticamente." }
-$lblStatus.Location = New-Object System.Drawing.Point(24, 224)
+$lblStatus.Location = New-Object System.Drawing.Point(24, 300)
 $lblStatus.Size = New-Object System.Drawing.Size(716, 22)
 $lblStatus.ForeColor = $textPrimary
 $lblStatus.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
@@ -904,7 +939,7 @@ $form.Controls.Add($lblStatus)
 $script:StatusLabel = $lblStatus
 
 $progress = New-Object System.Windows.Forms.ProgressBar
-$progress.Location = New-Object System.Drawing.Point(24, 250)
+$progress.Location = New-Object System.Drawing.Point(24, 326)
 $progress.Size = New-Object System.Drawing.Size(716, 20)
 $progress.Style = "Continuous"
 $form.Controls.Add($progress)
@@ -915,8 +950,8 @@ $txtLog = New-Object System.Windows.Forms.TextBox
 $txtLog.Multiline = $true
 $txtLog.ReadOnly = $true
 $txtLog.ScrollBars = "Vertical"
-$txtLog.Location = New-Object System.Drawing.Point(24, 282)
-$txtLog.Size = New-Object System.Drawing.Size(716, 210)
+$txtLog.Location = New-Object System.Drawing.Point(24, 356)
+$txtLog.Size = New-Object System.Drawing.Size(716, 204)
 $txtLog.BackColor = [System.Drawing.Color]::FromArgb(13, 17, 23)
 $txtLog.ForeColor = [System.Drawing.Color]::FromArgb(210, 220, 230)
 $txtLog.Font = New-Object System.Drawing.Font("Consolas", 9)
@@ -927,7 +962,7 @@ $script:LogBox = $txtLog
 # Botones inferiores
 $btnInstall = New-Object System.Windows.Forms.Button
 $btnInstall.Text = "$IconPlay INSTALAR Y CONFIGURAR TODO"
-$btnInstall.Location = New-Object System.Drawing.Point(24, 506)
+$btnInstall.Location = New-Object System.Drawing.Point(24, 574)
 $btnInstall.Size = New-Object System.Drawing.Size(280, 40)
 $btnInstall.BackColor = $gold
 $btnInstall.ForeColor = [System.Drawing.Color]::FromArgb(26, 19, 5)
@@ -937,7 +972,7 @@ $form.Controls.Add($btnInstall)
 
 $btnOpenApp = New-Object System.Windows.Forms.Button
 $btnOpenApp.Text = "Abrir Sistema"
-$btnOpenApp.Location = New-Object System.Drawing.Point(316, 506)
+$btnOpenApp.Location = New-Object System.Drawing.Point(316, 574)
 $btnOpenApp.Size = New-Object System.Drawing.Size(150, 40)
 $btnOpenApp.BackColor = $btnDark
 $btnOpenApp.ForeColor = $textPrimary
@@ -954,7 +989,7 @@ $form.Controls.Add($btnOpenApp)
 
 $btnClose = New-Object System.Windows.Forms.Button
 $btnClose.Text = "Cerrar"
-$btnClose.Location = New-Object System.Drawing.Point(620, 506)
+$btnClose.Location = New-Object System.Drawing.Point(620, 574)
 $btnClose.Size = New-Object System.Drawing.Size(120, 40)
 $btnClose.BackColor = $btnDark
 $btnClose.ForeColor = $textPrimary
