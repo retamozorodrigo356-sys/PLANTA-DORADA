@@ -43,6 +43,15 @@ if errorlevel 1 (
 )
 
 echo [2/4] Motor Docker activo.
+REM Limpiar contenedores heredados creados desde otra carpeta/proyecto Compose
+for %%C in (dorado-web dorado-tunnel) do (
+    for /f "delims=" %%P in ('docker inspect --format "{{index .Config.Labels \"com.docker.compose.project\"}}" %%C 2^>nul') do (
+        if /I not "%%P"=="dorado-minero" (
+            echo       Reemplazando contenedor previo %%C ^(proyecto %%P^)...
+            docker rm -f %%C >nul 2>&1
+        )
+    )
+)
 set "COMPOSE_IMG="
 for /f "delims=" %%I in ('docker images -q dorado-minero-web:latest 2^>nul') do set "COMPOSE_IMG=%%I"
 if defined COMPOSE_IMG (

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$InstallDir = "C:\PlantaMineraDorado",
     [switch]$ResumeDocker,
     [switch]$Unattended,
@@ -779,6 +779,7 @@ function Run-FullInstallation([string]$targetDir, [bool]$skipSsmsFlag, [bool]$on
         Set-Progress 90 "Casi listo: reinicie Windows 1 vez para terminar la carga en Docker."
         Write-Log "======================================================================" "Yellow"
         Write-Log "  SISTEMA + SQL SERVER + SSMS + BASE DE DATOS INSTALADOS." "Yellow"
+        Write-Log "  Para ver la BD en SSMS: Nombre del servidor = $($sqlInfo.SqlTarget) | Autenticacion de Windows | Marcar 'Confiar en el certificado de servidor'." "Yellow"
         Write-Log "  Falta 1 reinicio para activar WSL 2 y precargar la imagen en Docker." "Yellow"
         Write-Log "======================================================================" "Yellow"
     } else {
@@ -786,6 +787,7 @@ function Run-FullInstallation([string]$targetDir, [bool]$skipSsmsFlag, [bool]$on
         Write-Log "======================================================================" "Green"
         Write-Log "  TODO INSTALADO Y ENLAZADO AUTOMATICAMENTE!" "Green"
         Write-Log "  Ruta del sistema: $targetDir" "Green"
+        Write-Log "  Para ver la BD en SSMS: Nombre del servidor = $($sqlInfo.SqlTarget) | Autenticacion de Windows | Marcar 'Confiar en el certificado de servidor'." "Green"
         Write-Log "  Usuarios por defecto: admin / admin123  |  almacen / almacen123" "Green"
         Write-Log "======================================================================" "Green"
     }

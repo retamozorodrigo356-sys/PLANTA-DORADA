@@ -1,3 +1,5 @@
+name: dorado-minero
+
 services:
   inventario-web:
     image: dorado-minero-web:latest

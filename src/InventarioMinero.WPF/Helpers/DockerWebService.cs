@@ -237,7 +237,22 @@ END;";
             }
         }
 
-        // 3. Verificar si la imagen dorado-minero-web:latest existe y está actualizada
+        // 3. Limpiar contenedores heredados de otro proyecto Compose con el mismo nombre (ej. Downloads vs C:\PlantaMineraDorado)
+        foreach (var cName in new[] { "dorado-web", "dorado-tunnel" })
+        {
+            var proj = await EjecutarProcesoAsync("docker", $"inspect --format \"{{{{index .Config.Labels \\\"com.docker.compose.project\\\"}}}}\" {cName}");
+            if (proj.ExitCode == 0)
+            {
+                var projName = proj.StdOut.Trim();
+                if (!projName.Equals("dorado-minero", StringComparison.OrdinalIgnoreCase))
+                {
+                    progreso.Report($"Reemplazando contenedor previo {cName} (proyecto '{projName}')...");
+                    await EjecutarProcesoAsync("docker", $"rm -f {cName}");
+                }
+            }
+        }
+
+        // 4. Verificar si la imagen dorado-minero-web:latest existe y está actualizada
         var inicioUtc = DateTime.UtcNow.AddSeconds(-2).ToString("yyyy-MM-ddTHH:mm:ssZ");
         var necesitaBuild = await NecesitaConstruirImagenAsync(raiz);
 
