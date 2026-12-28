@@ -8,10 +8,30 @@ echo   PLANTA MINERA DORADO S.A. - INICIANDO SISTEMA EN DOCKER
 echo ======================================================================
 echo.
 
-REM 1. Verificar si Docker Desktop esta corriendo
+REM 1. Verificar acceso TCP 1433 al SQL Server local de Windows
+echo [1/4] Verificando acceso al SQL Server local (puerto 1433)...
+powershell -NoProfile -Command ^
+  "Add-Type -AssemblyName System.Data; " ^
+  "try { " ^
+  "  $c = New-Object System.Data.SqlClient.SqlConnection('Server=tcp:127.0.0.1,1433;Database=master;User Id=dorado_web;Password=DoradoWeb2026!Sql;TrustServerCertificate=True;Connect Timeout=3;'); " ^
+  "  $c.Open(); $c.Close(); exit 0; " ^
+  "} catch { exit 1 }"
+if errorlevel 1 (
+    echo       SQL Server aun no esta habilitado para Docker. Configurando (1 sola vez)...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\configurar_sql_docker.ps1" -NoPause
+    if errorlevel 1 (
+        echo.
+        echo [ERROR] No se pudo configurar SQL Server local. Ejecute CONFIGURAR_SQL_DOCKER.bat como Administrador.
+        pause
+        exit /b 1
+    )
+)
+echo       SQL Server local listo para compartir datos con Docker.
+
+REM 2. Verificar si Docker Desktop esta corriendo
 docker info >nul 2>&1
 if errorlevel 1 (
-    echo [1/3] Docker Desktop no esta abierto. Iniciando Docker Desktop...
+    echo [2/4] Docker Desktop no esta abierto. Iniciando Docker Desktop...
     if exist "C:\Program Files\Docker\Docker\Docker Desktop.exe" (
         start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
     )
@@ -22,9 +42,9 @@ if errorlevel 1 (
     if errorlevel 1 goto WAIT_DOCKER
 )
 
-echo [1/3] Motor Docker activo.
-echo [2/3] Levantando base de datos, sistema Web y tunel HTTPS...
-docker compose up -d
+echo [2/4] Motor Docker activo.
+echo [3/4] Levantando sistema Web y tunel HTTPS conectado a tu SQL Server local...
+docker compose up -d --build --remove-orphans
 if errorlevel 1 (
     echo.
     echo [ERROR] No se pudo iniciar docker compose. Verifique Docker Desktop.
@@ -32,10 +52,10 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [3/3] Obteniendo link publico HTTPS para compartir...
+echo [4/4] Obteniendo link publico HTTPS para compartir...
 powershell -NoProfile -Command ^
   "$url = $null; " ^
-  "for ($i = 0; $i -lt 25; $i++) { " ^
+  "for ($i = 0; $i -lt 30; $i++) { " ^
   "  $logs = docker logs dorado-tunnel 2>&1 | Out-String; " ^
   "  $m = [regex]::Matches($logs, 'https://[a-zA-Z0-9-]+\.trycloudflare\.com'); " ^
   "  if ($m.Count -gt 0) { $url = $m[$m.Count - 1].Value; break } " ^
@@ -45,7 +65,7 @@ powershell -NoProfile -Command ^
   "Write-Host '======================================================================' -ForegroundColor Yellow; " ^
   "if ($url) { " ^
   "  Set-Clipboard -Value $url; " ^
-  "  Write-Host '  SISTEMA EN LINEA Y LISTO PARA COMPARTIR' -ForegroundColor Green; " ^
+  "  Write-Host '  SISTEMA EN LINEA (SINCRONIZADO CON TU SQL SERVER LOCAL)' -ForegroundColor Green; " ^
   "  Write-Host ''; " ^
   "  Write-Host ('  LINK PUBLICO (INTERNET):  ' + $url) -ForegroundColor Cyan; " ^
   "  Write-Host '  (El link ya fue COPIADO automaticamente a tu portapapeles: Ctrl+V)' -ForegroundColor Green; " ^

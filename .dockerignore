@@ -4,5 +4,9 @@
 .git/
 Ejecutable/
 src/InventarioMinero.WPF/
+Instaladores/
+Backups/
+scripts/
+*.bak
 *.log
 *.user

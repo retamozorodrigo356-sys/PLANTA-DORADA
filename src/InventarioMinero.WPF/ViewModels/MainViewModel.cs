@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.Input;
 using InventarioMinero.BLL.Services.Interfaces;
 using InventarioMinero.Models.Entities;
 using InventarioMinero.Models.Enums;
+using InventarioMinero.WPF.Helpers;
 using Microsoft.Extensions.DependencyInjection;
+using System.Diagnostics;
 using System.Windows;
 
 namespace InventarioMinero.WPF.ViewModels;
@@ -24,6 +26,58 @@ public partial class MainViewModel : ObservableObject
     private bool _esModoDia = App.EsModoDia;
 
     public string TextoBotonTema => EsModoDia ? "🌙 Modo Noche" : "☀️ Modo Día";
+
+    public string TextoEstadoBaseDatos => $"Base de Datos: SQL Server ({App.ServidorSqlDescripcion})";
+
+    // ── Control de Acceso Web (Docker + Túnel HTTPS sobre SQL Server local) ──
+    [ObservableProperty]
+    private bool _modalDockerAbierto;
+
+    [ObservableProperty]
+    private bool _dockerActivo;
+
+    [ObservableProperty]
+    private bool _dockerOcupado;
+
+    [ObservableProperty]
+    private string _dockerUrlPublica = string.Empty;
+
+    [ObservableProperty]
+    private string _dockerMensajeEstado = "Servidor web apagado. El sistema funciona localmente en esta PC.";
+
+    [ObservableProperty]
+    private string _textoBotonCopiarLink = "Copiar Link";
+
+    public string TextoBotonHeaderDocker => DockerOcupado
+        ? "Docker..."
+        : (DockerActivo ? "Web Activa (Link)" : "Acceso Web (Docker)");
+
+    public string TextoBadgeEstadoDocker => DockerOcupado
+        ? "● PROCESANDO..."
+        : (DockerActivo ? "● EN LÍNEA" : "● APAGADO");
+
+    public bool TieneUrlDocker => !string.IsNullOrWhiteSpace(DockerUrlPublica);
+    public bool MostrarBotonEncenderDocker => !DockerActivo;
+    public bool DockerNoOcupado => !DockerOcupado;
+
+    partial void OnDockerActivoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(TextoBotonHeaderDocker));
+        OnPropertyChanged(nameof(TextoBadgeEstadoDocker));
+        OnPropertyChanged(nameof(MostrarBotonEncenderDocker));
+    }
+
+    partial void OnDockerOcupadoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(TextoBotonHeaderDocker));
+        OnPropertyChanged(nameof(TextoBadgeEstadoDocker));
+        OnPropertyChanged(nameof(DockerNoOcupado));
+    }
+
+    partial void OnDockerUrlPublicaChanged(string value)
+    {
+        OnPropertyChanged(nameof(TieneUrlDocker));
+    }
 
     partial void OnEsModoDiaChanged(bool value)
     {
@@ -141,6 +195,7 @@ public partial class MainViewModel : ObservableObject
         _usuariosViewModel.UsuarioActualId = usuario.UsuarioId;
 
         _ = ActualizarDashboardAsync();
+        _ = RefrescarEstadoDockerAsync();
     }
 
     [RelayCommand]
@@ -243,6 +298,166 @@ public partial class MainViewModel : ObservableObject
         {
             CurrentView = null; // Dashboard
             await ActualizarDashboardAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task AbrirModalDockerAsync()
+    {
+        ModalDockerAbierto = true;
+        if (!DockerOcupado)
+        {
+            await RefrescarEstadoDockerAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void CerrarModalDocker()
+    {
+        ModalDockerAbierto = false;
+    }
+
+    [RelayCommand]
+    private async Task RefrescarEstadoDockerAsync()
+    {
+        try
+        {
+            var estado = await DockerWebService.ObtenerEstadoAsync();
+            DockerActivo = estado.Activo;
+            DockerUrlPublica = estado.UrlPublica ?? string.Empty;
+            if (!DockerOcupado)
+            {
+                DockerMensajeEstado = estado.Detalle;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!DockerOcupado)
+                DockerMensajeEstado = $"No se pudo consultar el estado de Docker: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task EncenderDockerAsync()
+    {
+        if (DockerOcupado) return;
+        DockerOcupado = true;
+        try
+        {
+            var progreso = new Progress<string>(msg => DockerMensajeEstado = msg);
+            var resultado = await DockerWebService.EncenderAsync(progreso);
+            DockerActivo = resultado.Ok;
+            DockerUrlPublica = resultado.UrlPublica ?? string.Empty;
+            DockerMensajeEstado = resultado.Mensaje;
+
+            if (!string.IsNullOrWhiteSpace(DockerUrlPublica))
+            {
+                try
+                {
+                    Clipboard.SetText(DockerUrlPublica);
+                    TextoBotonCopiarLink = "¡Copiado!";
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(2500);
+                        Application.Current?.Dispatcher.Invoke(() => TextoBotonCopiarLink = "Copiar Link");
+                    });
+                }
+                catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            DockerMensajeEstado = $"Error inesperado al encender Docker: {ex.Message}";
+        }
+        finally
+        {
+            DockerOcupado = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ApagarDockerAsync()
+    {
+        if (DockerOcupado) return;
+        DockerOcupado = true;
+        try
+        {
+            var progreso = new Progress<string>(msg => DockerMensajeEstado = msg);
+            var resultado = await DockerWebService.ApagarAsync(progreso);
+            if (resultado.Ok)
+            {
+                DockerActivo = false;
+                DockerUrlPublica = string.Empty;
+            }
+            DockerMensajeEstado = resultado.Mensaje;
+        }
+        catch (Exception ex)
+        {
+            DockerMensajeEstado = $"Error al apagar Docker: {ex.Message}";
+        }
+        finally
+        {
+            DockerOcupado = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfigurarSqlDockerAsync()
+    {
+        if (DockerOcupado) return;
+        var raiz = DockerWebService.EncontrarRaizProyecto();
+        if (string.IsNullOrWhiteSpace(raiz))
+        {
+            DockerMensajeEstado = "No se encontró la carpeta del proyecto (docker-compose.yml).";
+            return;
+        }
+
+        DockerOcupado = true;
+        DockerMensajeEstado = "Configurando SQL Server para Docker (acepte el permiso de Administrador)...";
+        try
+        {
+            var res = await DockerWebService.ConfigurarSqlConUacAsync(raiz);
+            DockerMensajeEstado = res.Mensaje;
+        }
+        finally
+        {
+            DockerOcupado = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CopiarLinkDocker()
+    {
+        if (string.IsNullOrWhiteSpace(DockerUrlPublica)) return;
+        try
+        {
+            Clipboard.SetText(DockerUrlPublica);
+            TextoBotonCopiarLink = "¡Copiado!";
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(2000);
+                Application.Current?.Dispatcher.Invoke(() => TextoBotonCopiarLink = "Copiar Link");
+            });
+        }
+        catch (Exception ex)
+        {
+            DockerMensajeEstado = $"No se pudo copiar al portapapeles: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void AbrirLinkDocker()
+    {
+        var url = !string.IsNullOrWhiteSpace(DockerUrlPublica)
+            ? DockerUrlPublica
+            : DockerWebService.LocalWebUrl;
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            DockerMensajeEstado = $"No se pudo abrir el navegador: {ex.Message}";
         }
     }
 

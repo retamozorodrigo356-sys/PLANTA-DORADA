@@ -178,6 +178,40 @@
 
                 <!-- Usuario y Controles del Header -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Botón Acceso Web (Docker + Link Público sobre BD local) -->
+                    <Button Style="{DynamicResource DarkSecondaryButtonStyle}"
+                            Command="{Binding AbrirModalDockerCommand}"
+                            Padding="12,6"
+                            FontSize="12"
+                            Margin="0,0,8,0"
+                            ToolTip="Encender/apagar servidor Web en Docker y generar link HTTPS conectado a la BD de esta PC">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource BrushTextMuted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DockerActivo}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource BrushSuccess}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding DockerOcupado}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource BrushWarning}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <Path Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 Z M2,12 L22,12 M12,2 C15,5.5 16.5,8.7 16.5,12 C16.5,15.3 15,18.5 12,22 C9,18.5 7.5,15.3 7.5,12 C7.5,8.7 9,5.5 12,2 Z"
+                                  Stroke="{DynamicResource BrushGoldBright}"
+                                  StrokeThickness="1.6"
+                                  Width="13" Height="13"
+                                  Stretch="Uniform"
+                                  Margin="0,0,6,0"
+                                  VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding TextoBotonHeaderDocker}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
                     <!-- Botón Modo Día / Modo Noche -->
                     <Button Style="{DynamicResource DarkSecondaryButtonStyle}"
                             Command="{Binding AlternarTemaCommand}"
@@ -712,7 +746,7 @@
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Ellipse Width="7" Height="7" Fill="{DynamicResource BrushSuccess}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="Base de Datos: SQL Server (LAPTOP-RODRIGO • InventarioMineroDoradoSA)"
+                    <TextBlock Text="{Binding TextoEstadoBaseDatos}"
                                FontSize="11"
                                Foreground="{DynamicResource BrushTextSecondary}"
                                VerticalAlignment="Center"/>
@@ -725,5 +759,220 @@
                            VerticalAlignment="Center"/>
             </Grid>
         </Border>
+
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <!-- ── MODAL: ACCESO WEB EN VIVO (DOCKER + SQL LOCAL) ── -->
+        <!-- ══════════════════════════════════════════════════════════ -->
+        <Grid Grid.Row="0" Grid.RowSpan="3"
+              Background="#B3000000"
+              Visibility="{Binding ModalDockerAbierto, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Width="590"
+                    Background="{DynamicResource BrushBgCard}"
+                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect Color="#000000" BlurRadius="28" Opacity="0.45" ShadowDepth="8"/>
+                </Border.Effect>
+                <StackPanel>
+                    <!-- Encabezado -->
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Acceso Web en Vivo (Docker + SQL Local)"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushGoldBright}"/>
+                            <TextBlock Text="Comparte el sistema por internet conectado en tiempo real a la BD de esta PC"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Style="{StaticResource WindowCloseButtonStyle}"
+                                Command="{Binding CerrarModalDockerCommand}"
+                                Width="32" Height="32"
+                                ToolTip="Cerrar">
+                            <TextBlock Text="✕" Foreground="{DynamicResource BrushTextSecondary}"/>
+                        </Button>
+                    </Grid>
+
+                    <!-- Estado actual -->
+                    <Border Background="{DynamicResource BrushBgInput}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,12"
+                            Margin="0,0,0,16">
+                        <StackPanel>
+                            <Border HorizontalAlignment="Left" CornerRadius="6" Padding="9,3" Margin="0,0,0,8">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#22656E7B"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BrushTextMuted}"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DockerActivo}" Value="True">
+                                                <Setter Property="Background" Value="#222ECC71"/>
+                                                <Setter Property="BorderBrush" Value="#2ECC71"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding DockerOcupado}" Value="True">
+                                                <Setter Property="Background" Value="#26F39C12"/>
+                                                <Setter Property="BorderBrush" Value="#F39C12"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding TextoBadgeEstadoDocker}" FontSize="11" FontWeight="Bold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DockerActivo}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushSuccess}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DockerOcupado}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushWarning}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+
+                            <TextBlock Text="{Binding DockerMensajeEstado}"
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource BrushTextPrimary}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Link público para compartir -->
+                    <TextBlock Text="LINK PÚBLICO PARA COMPARTIR (INTERNET HTTPS)"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource BrushTextSecondary}"
+                               Margin="0,0,0,6"/>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0"
+                                 Style="{StaticResource DarkTextBoxStyle}"
+                                 Text="{Binding DockerUrlPublica, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 FontSize="12.5"
+                                 Padding="12,9"/>
+                        <Button Grid.Column="2"
+                                Style="{StaticResource GoldPrimaryButtonStyle}"
+                                Command="{Binding CopiarLinkDockerCommand}"
+                                IsEnabled="{Binding TieneUrlDocker}"
+                                Content="{Binding TextoBotonCopiarLink}"
+                                Padding="14,9"
+                                FontSize="12.5"/>
+                        <Button Grid.Column="4"
+                                Style="{DynamicResource DarkSecondaryButtonStyle}"
+                                Command="{Binding AbrirLinkDockerCommand}"
+                                IsEnabled="{Binding TieneUrlDocker}"
+                                Content="Abrir"
+                                Padding="14,9"
+                                FontSize="12.5"/>
+                    </Grid>
+
+                    <!-- Nota de sincronización -->
+                    <Border Background="{DynamicResource BrushGoldSubtle}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,9"
+                            Margin="0,0,0,18">
+                        <TextBlock Text="Acceso local en esta PC: http://localhost:8080  •  Todo registro hecho en la web se guarda directamente en el SQL Server de esta computadora."
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource BrushTextSecondary}"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+
+                    <!-- Acciones principales -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Style="{StaticResource GoldPrimaryButtonStyle}"
+                                Command="{Binding EncenderDockerCommand}"
+                                IsEnabled="{Binding DockerNoOcupado}"
+                                Visibility="{Binding MostrarBotonEncenderDocker, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Content="▶ Encender Docker y Generar Link"
+                                Padding="16,10"
+                                FontSize="13"/>
+
+                        <Button Grid.Column="0"
+                                Command="{Binding ApagarDockerCommand}"
+                                IsEnabled="{Binding DockerNoOcupado}"
+                                Visibility="{Binding DockerActivo, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Content="■ Apagar Acceso Web"
+                                Padding="16,10"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="White"
+                                Background="#E74C3C"
+                                BorderThickness="0"
+                                Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="dangerBorder"
+                                            Background="{TemplateBinding Background}"
+                                            CornerRadius="8"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="dangerBorder" Property="Background" Value="#C0392B"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="dangerBorder" Property="Background" Value="#5C3A3A"/>
+                                            <Setter Property="Foreground" Value="#A0A0A0"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
+                        <Button Grid.Column="2"
+                                Style="{DynamicResource DarkSecondaryButtonStyle}"
+                                Command="{Binding ConfigurarSqlDockerCommand}"
+                                IsEnabled="{Binding DockerNoOcupado}"
+                                Content="Configurar SQL (1 vez)"
+                                Padding="12,10"
+                                FontSize="12"
+                                ToolTip="Habilita Autenticación Mixta, TCP/IP 1433, regla de firewall y usuario dorado_web en SQL Server"/>
+
+                        <Button Grid.Column="4"
+                                Style="{DynamicResource DarkSecondaryButtonStyle}"
+                                Command="{Binding RefrescarEstadoDockerCommand}"
+                                IsEnabled="{Binding DockerNoOcupado}"
+                                Content="Actualizar Estado"
+                                Padding="12,10"
+                                FontSize="12"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

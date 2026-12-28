@@ -23,3 +23,8 @@ desktop.ini
 ## Exclude local runtime logs and theme preference inside Ejecutable
 Ejecutable/*.log
 Ejecutable/theme.cfg
+
+## Exclude heavy installers and database backups
+Instaladores/
+Backups/
+*.bak

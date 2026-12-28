@@ -31,7 +31,7 @@ El proyecto está estructurado con una arquitectura limpia desacoplada en capas:
 ## ⚙️ Requisitos y Puesta en Marcha
 
 1. **Base de Datos**:
-   - Microsoft SQL Server (instancia local configurada en `appsettings.json`, ej. `LAPTOP-RODRIGO`).
+   - Microsoft SQL Server (instancia local autodetectada: `.` o `.\SQLEXPRESS`).
    - Base de datos: `InventarioMineroDoradoSA`.
    - Se incluye el script completo en `database_init.sql` o se inicializa automáticamente al primer arranque mediante `DbInitializer`.
 
@@ -41,6 +41,25 @@ El proyecto está estructurado con una arquitectura limpia desacoplada en capas:
 3. **Credenciales por Defecto**:
    - **Administrador**: `admin` / `admin123`
    - **Almacenero**: `almacen` / `almacen123`
+
+---
+
+## 🌐 Acceso Web (Docker + Link HTTPS conectado a SQL Server local)
+
+El sistema permite encender un servidor web en **Docker** con un enlace público seguro (**Cloudflare Tunnel**) conectado **en tiempo real a la misma base de datos SQL Server de la PC**. Todo registro realizado desde la web se guarda directamente en el SQL Server local y se refleja al instante en el ejecutable WPF.
+
+### Desde el Ejecutable (Recomendado)
+1. Abrir `INICIAR_SISTEMA_MINERO.bat` e iniciar sesión.
+2. En la barra superior, pulsar **`Acceso Web (Docker)`**.
+3. Pulsar **`▶ Encender Docker y Generar Link`** (la primera vez pedirá permiso de Administrador una sola vez para habilitar Autenticación Mixta, TCP/IP `1433`, regla de firewall y el usuario SQL `dorado_web`).
+4. Copiar el enlace `https://...trycloudflare.com` con **`Copiar Link`** y compartirlo.
+5. Cuando ya no necesites acceso externo, pulsar **`■ Apagar Acceso Web`**.
+
+### Instalación en otra PC (Opción A)
+1. Instalar **SQL Server** (Express o Standard), **Docker Desktop** (con WSL 2) y **.NET 8 Desktop Runtime (x64)**.
+2. Copiar o clonar este repositorio (`git clone https://github.com/retamozorodrigo356-sys/PLANTA-DORADA.git`).
+3. Ejecutar una sola vez **`CONFIGURAR_SQL_DOCKER.bat`** como Administrador (o dejar que el botón **`Acceso Web (Docker)`** del ejecutable lo invoque automáticamente).
+4. Iniciar con **`INICIAR_SISTEMA_MINERO.bat`**. *(Opcional: también puedes iniciar o detener solo la web con `INICIAR_DOCKER_LINK.bat` y `DETENER_DOCKER.bat`).*
 
 ---
 

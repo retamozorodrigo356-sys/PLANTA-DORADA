@@ -1,32 +1,17 @@
 services:
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: dorado-sqlserver
-    environment:
-      - ACCEPT_EULA=Y
-      - MSSQL_SA_PASSWORD=DoradoMinero2026!Sql
-      - MSSQL_PID=Express
-      - TZ=America/Lima
-    ports:
-      - "14330:1433"
-    volumes:
-      - dorado_sqldata:/var/opt/mssql
-    restart: unless-stopped
-
   inventario-web:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: dorado-web
-    depends_on:
-      - sqlserver
+    depends_on: []
     ports:
       - "8080:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ASPNETCORE_URLS=http://+:8080
       - TZ=America/Lima
-      - ConnectionStrings__InventarioDB=Server=sqlserver,1433;Database=InventarioMineroDoradoSA;User Id=sa;Password=DoradoMinero2026!Sql;Encrypt=False;TrustServerCertificate=True;MultipleActiveResultSets=True;
+      - ConnectionStrings__InventarioDB=Server=host.docker.internal,1433;Database=InventarioMineroDoradoSA;User Id=dorado_web;Password=DoradoWeb2026!Sql;Encrypt=False;TrustServerCertificate=True;MultipleActiveResultSets=True;
     restart: unless-stopped
 
   tunnel:
@@ -36,6 +21,3 @@ services:
       - inventario-web
     command: tunnel --no-autoupdate --url http://inventario-web:8080
     restart: unless-stopped
-
-volumes:
-  dorado_sqldata:

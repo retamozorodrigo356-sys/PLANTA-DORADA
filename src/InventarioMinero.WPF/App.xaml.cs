@@ -4,10 +4,12 @@ using InventarioMinero.DAL;
 using InventarioMinero.DAL.Context;
 using InventarioMinero.WPF.ViewModels;
 using InventarioMinero.WPF.Views;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Win32;
 using System.IO;
 using System.Windows;
 
@@ -16,6 +18,47 @@ namespace InventarioMinero.WPF;
 public partial class App : Application
 {
     private IHost _host = null!;
+
+    public static string ConnectionStringActiva { get; private set; } = string.Empty;
+    public static string ServidorSqlDescripcion { get; private set; } = "SQL Server Local • InventarioMineroDoradoSA";
+
+    private static string ResolverConnectionStringLocal(string? rawConnStr)
+    {
+        var fallback = "Server=.;Database=InventarioMineroDoradoSA;Integrated Security=True;Encrypt=False;TrustServerCertificate=True;MultipleActiveResultSets=True;";
+        var builder = new SqlConnectionStringBuilder(string.IsNullOrWhiteSpace(rawConnStr) ? fallback : rawConnStr);
+
+        var ds = (builder.DataSource ?? string.Empty).Trim();
+        var esAliasLocal = ds.Equals(".", StringComparison.OrdinalIgnoreCase)
+            || ds.Equals("(local)", StringComparison.OrdinalIgnoreCase)
+            || ds.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+
+        if (esAliasLocal)
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL");
+                if (key != null)
+                {
+                    var nombres = key.GetValueNames();
+                    bool tieneDefault = nombres.Any(n => n.Equals("MSSQLSERVER", StringComparison.OrdinalIgnoreCase));
+                    if (!tieneDefault && nombres.Length > 0)
+                    {
+                        var preferida = nombres.FirstOrDefault(n => n.Equals("SQLEXPRESS", StringComparison.OrdinalIgnoreCase)) ?? nombres[0];
+                        builder.DataSource = $".\\{preferida}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"Aviso al detectar instancia SQL local: {ex.Message}");
+            }
+        }
+
+        ConnectionStringActiva = builder.ConnectionString;
+        var catalogo = string.IsNullOrWhiteSpace(builder.InitialCatalog) ? "InventarioMineroDoradoSA" : builder.InitialCatalog;
+        ServidorSqlDescripcion = $"{Environment.MachineName} ({builder.DataSource}) • {catalogo}";
+        return ConnectionStringActiva;
+    }
 
     private static void Log(string msg)
     {
@@ -89,7 +132,8 @@ public partial class App : Application
                 })
                 .ConfigureServices((ctx, services) =>
                 {
-                    var connStr = ctx.Configuration.GetConnectionString("InventarioDB");
+                    var connStr = ResolverConnectionStringLocal(ctx.Configuration.GetConnectionString("InventarioDB"));
+                    Log($"Cadena SQL resuelta: {ServidorSqlDescripcion}");
 
                     // ── DAL (Scoped para compartir transacción y evitar DbContext cautivos) ──
                     services.AddDbContext<InventarioDbContext>(opt =>
