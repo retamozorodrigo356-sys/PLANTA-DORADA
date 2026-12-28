@@ -3,7 +3,9 @@
     [switch]$ResumeDocker,
     [switch]$Unattended,
     [switch]$SkipSSMS,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$Uninstall,
+    [switch]$DropDatabase
 )
 
 $ErrorActionPreference = "Stop"
@@ -197,6 +199,8 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     if ($ResumeDocker) { $argParts += "-ResumeDocker" }
     if ($Unattended) { $argParts += "-Unattended" }
     if ($SkipSSMS) { $argParts += "-SkipSSMS" }
+    if ($Uninstall) { $argParts += "-Uninstall" }
+    if ($DropDatabase) { $argParts += "-DropDatabase" }
     $proc = Start-Process powershell.exe -Verb RunAs -ArgumentList ($argParts -join " ") -Wait -PassThru
     exit $proc.ExitCode
 }
@@ -794,9 +798,154 @@ function Run-FullInstallation([string]$targetDir, [bool]$skipSsmsFlag, [bool]$on
     return $resDocker
 }
 
+function Uninstall-SystemStep([string]$targetDir, [bool]$dropDb) {
+    $deferredSelfDelete = $false
+    Set-Progress 10 "Desinstalando sistema Planta Minera Dorado S.A. ..."
+    Write-Log "======================================================================" "Yellow"
+    Write-Log "  INICIANDO DESINSTALACION DEL SISTEMA" "Yellow"
+    Write-Log "======================================================================" "Yellow"
+
+    # 1. Cerrar ejecutable si esta abierto
+    $procs = Get-Process -Name "InventarioMinero.WPF" -ErrorAction SilentlyContinue
+    if ($procs) {
+        Write-Log "Cerrando ejecutable InventarioMinero.WPF ..." "Cyan"
+        $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
+
+    # 2. Limpiar contenedores, redes e imagenes Docker del sistema
+    Set-Progress 30 "Eliminando contenedores e imagen web de Docker..."
+    $dkInfo = Invoke-ProcessResponsive -FileName "docker" -Arguments "info" -TimeoutSeconds 15
+    if ($dkInfo.ExitCode -eq 0) {
+        foreach ($c in @("dorado-web", "dorado-tunnel", "dorado-sqlserver")) {
+            $null = Invoke-ProcessResponsive -FileName "docker" -Arguments "rm -f $c" -TimeoutSeconds 30
+        }
+        foreach ($n in @("dorado-minero_default", "plantamineradorado_default", "inventario_dorado-main_default")) {
+            $null = Invoke-ProcessResponsive -FileName "docker" -Arguments "network rm $n" -TimeoutSeconds 20
+        }
+        foreach ($img in @("dorado-minero-web:latest", "plantamineradorado-inventario-web:latest", "inventario_dorado-main-inventario-web:latest")) {
+            $null = Invoke-ProcessResponsive -FileName "docker" -Arguments "rmi -f $img" -TimeoutSeconds 30
+        }
+        Write-Log "$IconCheck Contenedores, redes e imagen de Docker eliminados." "Green"
+    } else {
+        Write-Log "$IconDot Docker Desktop no esta iniciado (se omitio limpieza de contenedores)." "Gray"
+    }
+
+    # 3. Eliminar regla de Firewall y clave RunOnce
+    Set-Progress 50 "Eliminando regla de firewall y tarea de reanudacion..."
+    $ruleName = "DoradoMinero_SQL_Docker_1433"
+    if (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue) {
+        Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
+        Write-Log "$IconCheck Regla de Firewall $ruleName eliminada." "Green"
+    }
+    if (Get-ItemProperty -Path $RunOnceKey -Name $RunOnceName -ErrorAction SilentlyContinue) {
+        Remove-ItemProperty -Path $RunOnceKey -Name $RunOnceName -ErrorAction SilentlyContinue
+    }
+
+    # 4. Eliminar accesos directos
+    Set-Progress 65 "Eliminando accesos directos..."
+    $shortcutPaths = @(
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "Planta Minera Dorado S.A..lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Programs")) "Planta Minera Dorado S.A..lnk")
+    )
+    foreach ($lnk in $shortcutPaths) {
+        if (Test-Path $lnk) {
+            Remove-Item -LiteralPath $lnk -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Write-Log "$IconCheck Accesos directos eliminados." "Green"
+
+    # 5. Eliminar BD y login dorado_web SOLO si el usuario lo confirmo
+    if ($dropDb) {
+        Set-Progress 78 "Eliminando base de datos $DbName y usuario $DockerSqlUser ..."
+        $sqlInfo = Get-LocalSqlInstance
+        if ($sqlInfo) {
+            Add-Type -AssemblyName "System.Data"
+            $adminConnStr = "Server=$($sqlInfo.SqlTarget);Database=master;Integrated Security=True;Encrypt=False;TrustServerCertificate=True;Connect Timeout=10;"
+            $conn = New-Object System.Data.SqlClient.SqlConnection($adminConnStr)
+            $conn.Open()
+            try {
+                $sqlDrop = @"
+IF DB_ID(N'$DbName') IS NOT NULL
+BEGIN
+    ALTER DATABASE [$DbName] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE [$DbName];
+END;
+IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$DockerSqlUser')
+    DROP LOGIN [$DockerSqlUser];
+"@
+                $cmd = $conn.CreateCommand()
+                $cmd.CommandText = $sqlDrop
+                $cmd.CommandTimeout = 60
+                [void]$cmd.ExecuteNonQuery()
+                Write-Log "$IconCheck Base de datos $DbName y usuario $DockerSqlUser eliminados." "Green"
+            } finally {
+                $conn.Close()
+                $conn.Dispose()
+            }
+        } else {
+            Write-Log "AVISO: No se detecto instancia SQL Server local para eliminar la BD." "Yellow"
+        }
+    } else {
+        Write-Log "$IconDot Base de datos $DbName conservada intacta." "Gray"
+    }
+
+    # 6. Eliminacion segura de la carpeta instalada
+    Set-Progress 90 "Eliminando archivos instalados del sistema..."
+    $normTarget = $targetDir.Trim().TrimEnd('\')
+    $sysDirs = @(
+        "C:",
+        "$env:SystemRoot",
+        "$env:ProgramFiles",
+        "${env:ProgramFiles(x86)}",
+        "$env:USERPROFILE"
+    ) | ForEach-Object { $_.TrimEnd('\') }
+
+    if (-not [string]::IsNullOrWhiteSpace($normTarget) -and (Test-Path -LiteralPath $normTarget)) {
+        $isSystemDir = ($sysDirs -contains $normTarget) -or ($normTarget.Length -le 4)
+        $hasGitRepo = Test-Path -LiteralPath (Join-Path $normTarget ".git")
+        $looksLikeSystem = (Test-Path -LiteralPath (Join-Path $normTarget "Ejecutable\InventarioMinero.WPF.exe")) -or
+                           (Test-Path -LiteralPath (Join-Path $normTarget "docker-compose.yml"))
+
+        if ($isSystemDir) {
+            Write-Log "SEGURIDAD: Se omitio eliminar ruta de sistema protegida: $normTarget" "Yellow"
+        } elseif ($hasGitRepo) {
+            Write-Log "SEGURIDAD: La carpeta contiene un repositorio Git (.git). No se borraron los archivos fuente: $normTarget" "Yellow"
+        } elseif (-not $looksLikeSystem) {
+            Write-Log "SEGURIDAD: La carpeta no parece ser una instalacion del sistema. Se omitio su borrado: $normTarget" "Yellow"
+        } else {
+            $normSrc = $SourceRoot.TrimEnd('\')
+            if ($normSrc.Equals($normTarget, [StringComparison]::OrdinalIgnoreCase)) {
+                $deferredSelfDelete = $true
+                Write-Log "$IconCheck La carpeta $normTarget se eliminara automaticamente al cerrar este instalador." "Green"
+            } else {
+                Remove-Item -LiteralPath $normTarget -Recurse -Force
+                Write-Log "$IconCheck Carpeta eliminada: $normTarget" "Green"
+            }
+        }
+    } else {
+        Write-Log "$IconDot No se encontro carpeta instalada en: $normTarget" "Gray"
+    }
+
+    Set-Progress 100 "Desinstalacion completada."
+    Write-Log "======================================================================" "Green"
+    Write-Log "  DESINSTALACION FINALIZADA." "Green"
+    Write-Log "  SQL Server, SSMS, .NET 8 y Docker Desktop NO fueron desinstalados." "Green"
+    Write-Log "======================================================================" "Green"
+
+    return [PSCustomObject]@{ DeferredSelfDelete = $deferredSelfDelete; TargetDir = $normTarget }
+}
+
 # ── MODO SIN INTERFAZ (-Unattended) ─────────────────────────────────────────
 if ($Unattended) {
     try {
+        if ($Uninstall) {
+            $unRes = Uninstall-SystemStep -targetDir $InstallDir -dropDb $DropDatabase.IsPresent
+            if ($unRes.DeferredSelfDelete) {
+                Start-Process -FilePath "cmd.exe" -ArgumentList "/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q `"$($unRes.TargetDir)`"" -WindowStyle Hidden
+            }
+            exit 0
+        }
         $res = Run-FullInstallation -targetDir $InstallDir -skipSsmsFlag $SkipSSMS.IsPresent -onlyResumeDocker $ResumeDocker.IsPresent
         exit 0
     } catch {
@@ -970,25 +1119,36 @@ $txtLog.BorderStyle = "FixedSingle"
 $form.Controls.Add($txtLog)
 $script:LogBox = $txtLog
 
-# Botones inferiores
+# Botones inferiores (fila de 4 botones alineados X=24..740)
 $btnInstall = New-Object System.Windows.Forms.Button
 $btnInstall.Text = "$IconPlay INSTALAR Y CONFIGURAR TODO"
 $btnInstall.Location = New-Object System.Drawing.Point(24, 574)
-$btnInstall.Size = New-Object System.Drawing.Size(280, 40)
+$btnInstall.Size = New-Object System.Drawing.Size(260, 40)
 $btnInstall.BackColor = $gold
 $btnInstall.ForeColor = [System.Drawing.Color]::FromArgb(26, 19, 5)
 $btnInstall.FlatStyle = "Flat"
-$btnInstall.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
+$btnInstall.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
 $form.Controls.Add($btnInstall)
+
+$btnUninstall = New-Object System.Windows.Forms.Button
+$btnUninstall.Text = "Desinstalar Sistema"
+$btnUninstall.Location = New-Object System.Drawing.Point(294, 574)
+$btnUninstall.Size = New-Object System.Drawing.Size(165, 40)
+$btnUninstall.BackColor = [System.Drawing.Color]::FromArgb(192, 57, 43)
+$btnUninstall.ForeColor = [System.Drawing.Color]::White
+$btnUninstall.FlatStyle = "Flat"
+$btnUninstall.FlatAppearance.BorderSize = 0
+$btnUninstall.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+$form.Controls.Add($btnUninstall)
 
 $btnOpenApp = New-Object System.Windows.Forms.Button
 $btnOpenApp.Text = "Abrir Sistema"
-$btnOpenApp.Location = New-Object System.Drawing.Point(316, 574)
-$btnOpenApp.Size = New-Object System.Drawing.Size(150, 40)
+$btnOpenApp.Location = New-Object System.Drawing.Point(469, 574)
+$btnOpenApp.Size = New-Object System.Drawing.Size(145, 40)
 $btnOpenApp.BackColor = $btnDark
 $btnOpenApp.ForeColor = $textPrimary
 $btnOpenApp.FlatStyle = "Flat"
-$btnOpenApp.Enabled = $false
+$btnOpenApp.Enabled = (Test-Path (Join-Path $InstallDir "Ejecutable\InventarioMinero.WPF.exe"))
 $btnOpenApp.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
 $btnOpenApp.Add_Click({
     $exe = Join-Path $txtDir.Text "Ejecutable\InventarioMinero.WPF.exe"
@@ -1000,8 +1160,8 @@ $form.Controls.Add($btnOpenApp)
 
 $btnClose = New-Object System.Windows.Forms.Button
 $btnClose.Text = "Cerrar"
-$btnClose.Location = New-Object System.Drawing.Point(620, 574)
-$btnClose.Size = New-Object System.Drawing.Size(120, 40)
+$btnClose.Location = New-Object System.Drawing.Point(624, 574)
+$btnClose.Size = New-Object System.Drawing.Size(116, 40)
 $btnClose.BackColor = $btnDark
 $btnClose.ForeColor = $textPrimary
 $btnClose.FlatStyle = "Flat"
@@ -1010,6 +1170,7 @@ $form.Controls.Add($btnClose)
 
 $runAction = {
     $btnInstall.Enabled = $false
+    $btnUninstall.Enabled = $false
     $btnBrowse.Enabled = $false
     $txtDir.Enabled = $false
     $chkSsms.Enabled = $false
@@ -1050,18 +1211,88 @@ $runAction = {
         $txtDir.Enabled = $true
         $chkSsms.Enabled = $true
     } finally {
+        $btnUninstall.Enabled = $true
         $btnClose.Enabled = $true
     }
 }
 
+$uninstallAction = {
+    $target = $txtDir.Text.Trim()
+    $confirm1 = [System.Windows.Forms.MessageBox]::Show(
+        "Se desinstalara Planta Minera Dorado S.A. de:`n$target`n`nSe eliminaran:`n- Archivos instalados del sistema`n- Accesos directos del Escritorio y Menu Inicio`n- Contenedores e imagen web en Docker`n- Regla de Firewall (DoradoMinero_SQL_Docker_1433)`n`nNota: NO se desinstalan SQL Server, SSMS, .NET 8 ni Docker Desktop.`n`nDeseas continuar?",
+        "Confirmar Desinstalacion",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Warning
+    )
+    if ($confirm1 -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+
+    $confirm2 = [System.Windows.Forms.MessageBox]::Show(
+        "Deseas eliminar TAMBIEN la base de datos '$DbName' y el usuario '$DockerSqlUser' de SQL Server?`n`n- SI: Se borran TODOS los registros permanentemente.`n- NO (Recomendado): Se conservan tus datos y tablas.`n- CANCELAR: No desinstalar nada.",
+        "Conservar o Eliminar Base de Datos",
+        [System.Windows.Forms.MessageBoxButtons]::YesNoCancel,
+        [System.Windows.Forms.MessageBoxIcon]::Question,
+        [System.Windows.Forms.MessageBoxDefaultButton]::Button2
+    )
+    if ($confirm2 -eq [System.Windows.Forms.DialogResult]::Cancel) { return }
+    $dropDb = ($confirm2 -eq [System.Windows.Forms.DialogResult]::Yes)
+
+    $btnInstall.Enabled = $false
+    $btnUninstall.Enabled = $false
+    $btnOpenApp.Enabled = $false
+    $btnBrowse.Enabled = $false
+    $txtDir.Enabled = $false
+    $chkSsms.Enabled = $false
+    $btnClose.Enabled = $false
+
+    try {
+        $unRes = Uninstall-SystemStep -targetDir $target -dropDb $dropDb
+        $msgFin = if ($dropDb) {
+            "Desinstalacion completada (incluyendo la eliminacion de la base de datos $DbName)."
+        } else {
+            "Desinstalacion completada. Tu base de datos $DbName fue conservada intacta."
+        }
+        [System.Windows.Forms.MessageBox]::Show(
+            $msgFin,
+            "Planta Minera Dorado S.A.",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Information
+        )
+        if ($unRes.DeferredSelfDelete) {
+            Start-Process -FilePath "cmd.exe" -ArgumentList "/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q `"$($unRes.TargetDir)`"" -WindowStyle Hidden
+            $form.Close()
+            return
+        }
+    } catch {
+        Set-Progress 0 "Error durante la desinstalacion."
+        Write-Log "ERROR: $($_.Exception.Message)" "Red"
+        [System.Windows.Forms.MessageBox]::Show(
+            "Ocurrio un error durante la desinstalacion:`n`n$($_.Exception.Message)",
+            "Error - Desinstalador",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Error
+        )
+    } finally {
+        $btnInstall.Enabled = $true
+        $btnUninstall.Enabled = $true
+        $btnBrowse.Enabled = $true
+        $txtDir.Enabled = $true
+        $chkSsms.Enabled = $true
+        $btnClose.Enabled = $true
+        $btnOpenApp.Enabled = (Test-Path (Join-Path $txtDir.Text.Trim() "Ejecutable\InventarioMinero.WPF.exe"))
+    }
+}
+
 $btnInstall.Add_Click($runAction)
+$btnUninstall.Add_Click($uninstallAction)
 
 if ($ResumeDocker) {
     $form.Add_Shown({ & $runAction })
+} elseif ($Uninstall) {
+    $form.Add_Shown({ & $uninstallAction })
 } else {
     Write-Log "Bienvenido al Instalador Maestro de Planta Minera Dorado S.A."
     Write-Log "Origen del sistema: $SourceRoot"
-    Write-Log "Pulse '$IconPlay INSTALAR Y CONFIGURAR TODO' para iniciar."
+    Write-Log "Pulse '$IconPlay INSTALAR Y CONFIGURAR TODO' para instalar, o 'Desinstalar Sistema' para quitarlo."
 }
 
 [void]$form.ShowDialog()

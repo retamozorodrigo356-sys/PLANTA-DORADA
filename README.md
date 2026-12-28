@@ -64,6 +64,7 @@ El sistema permite encender un servidor web en **Docker** con un enlace público
    - Ejecuta `database_init.sql` (crea `InventarioMineroDoradoSA`, sus 17 tablas y usuarios `admin`/`almacen`), habilita Modo Mixto + TCP `1433` + usuario `dorado_web`, enlaza y valida automáticamente `appsettings.json`.
    - Precarga la imagen del sistema web y `cloudflared` dentro de Docker Desktop para que el botón **`Acceso Web (Docker)`** encienda en pocos segundos. *(Si Windows activa WSL 2 por primera vez, tras un reinicio único reanuda automáticamente la carga en Docker).*
    - **Opcional (USB / Semi-Offline):** también puedes colocar los instaladores `.exe` oficiales en la carpeta `Instaladores\` (ver `Instaladores\LEEME_INSTALADORES.txt`) y el instalador los usará sin volver a descargarlos.
+   - **Desinstalar:** el mismo instalador incluye el botón **`Desinstalar Sistema`** (elimina archivos, accesos directos, contenedores/imagen Docker y regla de firewall, y te pregunta aparte si deseas conservar o borrar la base de datos `InventarioMineroDoradoSA`).
 
 > **Nota manual:** si prefieres instalar los programas por separado, puedes ejecutar una sola vez **`CONFIGURAR_SQL_DOCKER.bat`** como Administrador e iniciar con **`INICIAR_SISTEMA_MINERO.bat`** *(también disponibles `INICIAR_DOCKER_LINK.bat` y `DETENER_DOCKER.bat`).*
 
