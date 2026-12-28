@@ -1,5 +1,6 @@
 services:
   inventario-web:
+    image: dorado-minero-web:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -19,5 +20,5 @@ services:
     container_name: dorado-tunnel
     depends_on:
       - inventario-web
-    command: tunnel --no-autoupdate --url http://inventario-web:8080
+    command: tunnel --no-autoupdate --protocol http2 --url http://inventario-web:8080
     restart: unless-stopped

@@ -746,6 +746,15 @@ function Install-And-PreloadDockerStep([string]$targetDir) {
         Write-Log "$IconCheck Imagen cloudflared lista dentro de Docker." "Green"
     }
 
+    # Crear los contenedores sin encenderlos para que ya aparezcan visibles en Docker Desktop
+    Write-Log "Registrando contenedores dorado-web y dorado-tunnel en Docker Desktop..." "Cyan"
+    $crt = Invoke-ProcessResponsive -FileName "docker" -Arguments "compose create --no-build" -WorkingDirectory $targetDir -TimeoutSeconds 120
+    if ($crt.ExitCode -eq 0) {
+        Write-Log "$IconCheck Contenedores creados y listos en Docker Desktop." "Green"
+    } else {
+        Write-Log "AVISO: No se pudo pre-crear los contenedores (se crearan al encender): $($crt.StdErr)" "Yellow"
+    }
+
     return [PSCustomObject]@{ NeedsReboot = $false; Preloaded = $true }
 }
 

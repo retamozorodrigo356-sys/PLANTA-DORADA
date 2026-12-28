@@ -44,12 +44,12 @@ if errorlevel 1 (
 
 echo [2/4] Motor Docker activo.
 set "COMPOSE_IMG="
-for /f "delims=" %%I in ('docker compose images -q inventario-web 2^>nul') do set "COMPOSE_IMG=%%I"
+for /f "delims=" %%I in ('docker images -q dorado-minero-web:latest 2^>nul') do set "COMPOSE_IMG=%%I"
 if defined COMPOSE_IMG (
-    echo [3/4] Arrancando sistema Web precargado y tunel HTTPS conectado a tu SQL Server local...
+    echo [3/4] Arrancando imagen dorado-minero-web:latest y tunel HTTPS conectado a tu SQL Server local...
     docker compose up -d --remove-orphans
 ) else (
-    echo [3/4] Construyendo y levantando sistema Web y tunel HTTPS conectado a tu SQL Server local...
+    echo [3/4] Construyendo imagen dorado-minero-web:latest y levantando tunel HTTPS...
     docker compose up -d --build --remove-orphans
 )
 if errorlevel 1 (
@@ -59,20 +59,38 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [4/4] Obteniendo link publico HTTPS para compartir...
+echo [4/4] Verificando salud local y enlace publico HTTPS...
 powershell -NoProfile -Command ^
+  "$healthOk = $false; " ^
+  "for ($i = 0; $i -lt 35; $i++) { " ^
+  "  try { $r = Invoke-WebRequest -Uri 'http://localhost:8080/health' -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $healthOk = $true; break } } catch {} " ^
+  "  Start-Sleep -Seconds 1; " ^
+  "} " ^
+  "if (-not $healthOk) { " ^
+  "  Write-Host '[ERROR] El servidor Web no respondio en http://localhost:8080/health.' -ForegroundColor Red; " ^
+  "  docker logs dorado-web --tail 20; exit 1; " ^
+  "} " ^
   "$url = $null; " ^
-  "for ($i = 0; $i -lt 30; $i++) { " ^
+  "for ($i = 0; $i -lt 25; $i++) { " ^
   "  $logs = docker logs dorado-tunnel 2>&1 | Out-String; " ^
   "  $m = [regex]::Matches($logs, 'https://[a-zA-Z0-9-]+\.trycloudflare\.com'); " ^
   "  if ($m.Count -gt 0) { $url = $m[$m.Count - 1].Value; break } " ^
   "  Start-Sleep -Seconds 1; " ^
   "} " ^
+  "$pubOk = $false; " ^
+  "if ($url) { " ^
+  "  Write-Host '      Esperando propagacion DNS y verificando HTTPS...' -ForegroundColor Gray; " ^
+  "  for ($i = 0; $i -lt 18; $i++) { " ^
+  "    try { $rp = Invoke-WebRequest -Uri ($url + '/health') -UseBasicParsing -TimeoutSec 4; if ($rp.StatusCode -eq 200) { $pubOk = $true; break } } catch {} " ^
+  "    Start-Sleep -Seconds 2; " ^
+  "  } " ^
+  "} " ^
   "Write-Host ''; " ^
   "Write-Host '======================================================================' -ForegroundColor Yellow; " ^
   "if ($url) { " ^
   "  Set-Clipboard -Value $url; " ^
-  "  Write-Host '  SISTEMA EN LINEA (SINCRONIZADO CON TU SQL SERVER LOCAL)' -ForegroundColor Green; " ^
+  "  if ($pubOk) { Write-Host '  SISTEMA EN LINEA Y VERIFICADO (HTTP 200)' -ForegroundColor Green } " ^
+  "  else { Write-Host '  SISTEMA ACTIVO LOCALMENTE (DNS DE CLOUDFLARE PROPAGANDOSE)' -ForegroundColor Yellow } " ^
   "  Write-Host ''; " ^
   "  Write-Host ('  LINK PUBLICO (INTERNET):  ' + $url) -ForegroundColor Cyan; " ^
   "  Write-Host '  (El link ya fue COPIADO automaticamente a tu portapapeles: Ctrl+V)' -ForegroundColor Green; " ^

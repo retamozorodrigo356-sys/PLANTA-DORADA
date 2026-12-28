@@ -766,7 +766,7 @@
         <Grid Grid.Row="0" Grid.RowSpan="3"
               Background="#B3000000"
               Visibility="{Binding ModalDockerAbierto, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Width="590"
+            <Border Width="660"
                     Background="{DynamicResource BrushBgCard}"
                     BorderBrush="{DynamicResource BrushBorderSubtle}"
                     BorderThickness="1"
@@ -871,7 +871,7 @@
                                  Style="{StaticResource DarkTextBoxStyle}"
                                  Text="{Binding DockerUrlPublica, Mode=OneWay}"
                                  IsReadOnly="True"
-                                 FontSize="12.5"
+                                 FontSize="12"
                                  Padding="12,9"/>
                         <Button Grid.Column="2"
                                 Style="{StaticResource GoldPrimaryButtonStyle}"

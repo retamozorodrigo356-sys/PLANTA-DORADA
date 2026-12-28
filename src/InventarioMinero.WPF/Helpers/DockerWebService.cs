@@ -11,6 +11,7 @@ public sealed class DockerWebService
 {
     public const string DockerWebUser = "dorado_web";
     public const string DockerWebPass = "DoradoWeb2026!Sql";
+    public const string WebImageName = "dorado-minero-web:latest";
     public const string LocalWebUrl = "http://localhost:8080";
     public const string LocalHealthUrl = "http://localhost:8080/health";
 
@@ -236,23 +237,17 @@ END;";
             }
         }
 
-        // 3. Levantar sistema Web + túnel Cloudflare conectado al SQL Server local
-        //    Si la imagen ya fue precargada por el instalador, arranca directo sin recompilar.
-        var imgCheck = await EjecutarProcesoAsync("docker", "compose images -q inventario-web", raiz);
-        var imagenPrecargada = imgCheck.ExitCode == 0 && !string.IsNullOrWhiteSpace(imgCheck.StdOut.Trim());
-        if (!imagenPrecargada)
-        {
-            var rawImg = await EjecutarProcesoAsync("docker", "images -q \"*inventario-web*\"", raiz);
-            imagenPrecargada = rawImg.ExitCode == 0 && !string.IsNullOrWhiteSpace(rawImg.StdOut.Trim());
-        }
+        // 3. Verificar si la imagen dorado-minero-web:latest existe y está actualizada
+        var inicioUtc = DateTime.UtcNow.AddSeconds(-2).ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var necesitaBuild = await NecesitaConstruirImagenAsync(raiz);
 
-        string composeArgs = imagenPrecargada
-            ? "compose up -d --remove-orphans"
-            : "compose up -d --build --remove-orphans";
+        string composeArgs = necesitaBuild
+            ? "compose up -d --build --remove-orphans"
+            : "compose up -d --remove-orphans";
 
-        progreso.Report(imagenPrecargada
-            ? "Arrancando sistema Web precargado y túnel HTTPS conectado a tu SQL Server local..."
-            : "Construyendo y levantando sistema Web y túnel HTTPS (primera vez)...");
+        progreso.Report(necesitaBuild
+            ? $"Construyendo imagen {WebImageName} y levantando contenedores..."
+            : $"Arrancando {WebImageName} y túnel HTTPS conectado a tu SQL Server local...");
 
         var up = await EjecutarProcesoAsync("docker", composeArgs, raiz);
         if (up.ExitCode != 0)
@@ -262,37 +257,79 @@ END;";
             return (false, null, $"Error al levantar Docker Compose: {err.Trim()}");
         }
 
-        // 4. Esperar respuesta /health local
+        // 4. Validación estricta de salud local (nunca mostrar EN LÍNEA falso)
         progreso.Report("Esperando a que el servidor Web se conecte a tu base de datos...");
-        for (int i = 0; i < 25; i++)
+        bool saludLocalOk = false;
+        for (int i = 0; i < 35; i++)
         {
             try
             {
                 using var resp = await Http.GetAsync(LocalHealthUrl);
                 if (resp.IsSuccessStatusCode)
+                {
+                    saludLocalOk = true;
                     break;
+                }
             }
             catch { }
             await Task.Delay(1000);
         }
 
-        // 5. Obtener URL pública de Cloudflare
+        if (!saludLocalOk)
+        {
+            var logsWeb = await EjecutarProcesoAsync("docker", "logs dorado-web --tail 20");
+            var detalleWeb = string.IsNullOrWhiteSpace(logsWeb.StdErr) ? logsWeb.StdOut : logsWeb.StdErr;
+            if (detalleWeb.Length > 350) detalleWeb = detalleWeb.Substring(detalleWeb.Length - 350);
+            return (false, null, $"El servidor Web en Docker no inició correctamente: {detalleWeb.Trim()}");
+        }
+
+        // 5. Obtener URL pública de Cloudflare (preferir logs recientes desde inicioUtc)
         progreso.Report("Generando enlace público seguro HTTPS...");
         string? urlPublica = null;
-        for (int i = 0; i < 24; i++)
+        for (int i = 0; i < 20; i++)
         {
-            urlPublica = await ObtenerUrlTunnelAsync();
+            urlPublica = await ObtenerUrlTunnelAsync(inicioUtc);
             if (!string.IsNullOrWhiteSpace(urlPublica))
                 break;
+            if (i >= 4)
+            {
+                // Si el túnel ya estaba encendido de antes, leer el último enlace existente
+                urlPublica = await ObtenerUrlTunnelAsync();
+                if (!string.IsNullOrWhiteSpace(urlPublica))
+                    break;
+            }
             await Task.Delay(1500);
         }
 
-        if (!string.IsNullOrWhiteSpace(urlPublica))
+        if (string.IsNullOrWhiteSpace(urlPublica))
         {
-            return (true, urlPublica, "Sistema Web en línea y sincronizado en tiempo real con la BD de esta PC.");
+            return (true, null, "Sistema Web activo en http://localhost:8080, pero el túnel HTTPS aún está conectando. Pulse 'Actualizar Estado'.");
         }
 
-        return (true, null, "Sistema Web activo en http://localhost:8080, pero el túnel HTTPS aún está conectando. Pulse 'Actualizar Estado'.");
+        // 6. Validar enlace público HTTPS real (esperar propagación DNS de Cloudflare)
+        progreso.Report("Verificando enlace público HTTPS (propagando DNS de Cloudflare)...");
+        bool enlacePublicoOk = false;
+        for (int i = 0; i < 18; i++)
+        {
+            try
+            {
+                using var respPub = await Http.GetAsync($"{urlPublica}/health");
+                if (respPub.IsSuccessStatusCode)
+                {
+                    enlacePublicoOk = true;
+                    break;
+                }
+            }
+            catch { }
+            await Task.Delay(2000);
+        }
+
+        if (enlacePublicoOk)
+        {
+            return (true, urlPublica, "Sistema Web en línea y verificado (sincronizado en tiempo real con tu SQL Server local).");
+        }
+
+        return (true, urlPublica, "Sistema Web activo en http://localhost:8080. El link público fue generado y Cloudflare sigue propagando DNS (reintente en unos segundos).");
     }
 
     public static async Task<(bool Ok, string Mensaje)> ApagarAsync(IProgress<string> progreso)
@@ -304,19 +341,59 @@ END;";
         }
 
         progreso.Report("Apagando acceso Web y túnel Docker...");
-        var down = await EjecutarProcesoAsync("docker", "compose down --remove-orphans", raiz);
-        if (down.ExitCode != 0)
+        var stop = await EjecutarProcesoAsync("docker", "compose stop", raiz);
+        if (stop.ExitCode != 0)
         {
-            var err = string.IsNullOrWhiteSpace(down.StdErr) ? down.StdOut : down.StdErr;
+            var err = string.IsNullOrWhiteSpace(stop.StdErr) ? stop.StdOut : stop.StdErr;
             return (false, $"Error al apagar Docker: {err.Trim()}");
         }
 
-        return (true, "Acceso web apagado correctamente. El sistema sigue funcionando localmente en esta PC.");
+        return (true, "Acceso web detenido (sigue visible en Docker Desktop). El sistema local funciona normal.");
     }
 
-    private static async Task<string?> ObtenerUrlTunnelAsync()
+    private static async Task<bool> NecesitaConstruirImagenAsync(string raiz)
     {
-        var logs = await EjecutarProcesoAsync("docker", "logs dorado-tunnel");
+        var inspect = await EjecutarProcesoAsync("docker", $"inspect --format \"{{{{.Created}}}}\" {WebImageName}");
+        if (inspect.ExitCode != 0 || string.IsNullOrWhiteSpace(inspect.StdOut))
+            return true;
+
+        if (!DateTimeOffset.TryParse(inspect.StdOut.Trim(), out var fechaImagenUtc))
+            return true;
+
+        var utcImagen = fechaImagenUtc.UtcDateTime;
+
+        try
+        {
+            var dockerfile = Path.Combine(raiz, "Dockerfile");
+            if (File.Exists(dockerfile) && File.GetLastWriteTimeUtc(dockerfile) > utcImagen)
+                return true;
+
+            var webDir = Path.Combine(raiz, "src", "InventarioMinero.Web");
+            if (Directory.Exists(webDir))
+            {
+                var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".razor", ".cs", ".css", ".csproj" };
+                foreach (var f in Directory.EnumerateFiles(webDir, "*", SearchOption.AllDirectories))
+                {
+                    if (f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") ||
+                        f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                        continue;
+
+                    if (exts.Contains(Path.GetExtension(f)) && File.GetLastWriteTimeUtc(f) > utcImagen)
+                        return true;
+                }
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    private static async Task<string?> ObtenerUrlTunnelAsync(string? sinceUtc = null)
+    {
+        var args = string.IsNullOrWhiteSpace(sinceUtc)
+            ? "logs dorado-tunnel"
+            : $"logs --since {sinceUtc} dorado-tunnel";
+        var logs = await EjecutarProcesoAsync("docker", args);
         var combined = $"{logs.StdOut}\n{logs.StdErr}";
         var matches = CloudflareUrlRegex.Matches(combined);
         return matches.Count > 0 ? matches[^1].Value : null;
