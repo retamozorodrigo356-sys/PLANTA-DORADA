@@ -547,8 +547,9 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="4">
-                                <TextBlock Text="PRECIO REF. (S/)" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,6"/>
+                                <TextBlock Text="PRECIO REF. (S/) (Opcional)" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTextSecondary}" Margin="0,0,0,6"/>
                                 <TextBox Style="{StaticResource DarkTextBoxStyle}"
+                                         ToolTip="Opcional: puede dejarlo vacío y agregarlo luego desde Editar"
                                          Text="{Binding FormPrecioUnitario, UpdateSourceTrigger=PropertyChanged}"/>
                             </StackPanel>
                         </Grid>

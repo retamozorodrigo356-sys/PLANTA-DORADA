@@ -102,7 +102,7 @@ public partial class HerramientasViewModel : ObservableObject
     private decimal? _formStockMaximo;
 
     [ObservableProperty]
-    private decimal _formPrecioUnitario = 0;
+    private string _formPrecioUnitario = string.Empty;
 
     [ObservableProperty]
     private decimal _formStockInicial = 0;
@@ -229,7 +229,7 @@ public partial class HerramientasViewModel : ObservableObject
         FormModelo = string.Empty;
         FormStockMinimo = 3;
         FormStockMaximo = 50;
-        FormPrecioUnitario = 0;
+        FormPrecioUnitario = string.Empty;
         FormStockInicial = 1;
         FormActivo = true;
 
@@ -257,7 +257,7 @@ public partial class HerramientasViewModel : ObservableObject
         FormUnidadId = target.UnidadId;
         FormStockMinimo = target.StockMinimo;
         FormStockMaximo = target.StockMaximo;
-        FormPrecioUnitario = target.PrecioUnitario;
+        FormPrecioUnitario = target.PrecioUnitario > 0 ? target.PrecioUnitario.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
         FormStockInicial = target.Stock?.CantidadActual ?? 0;
         FormActivo = target.Activo;
 
@@ -375,6 +375,17 @@ public partial class HerramientasViewModel : ObservableObject
             return;
         }
 
+        decimal precioUnitario = 0m;
+        if (!string.IsNullOrWhiteSpace(FormPrecioUnitario))
+        {
+            var textoPrecio = FormPrecioUnitario.Trim().Replace(',', '.');
+            if (!decimal.TryParse(textoPrecio, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out precioUnitario) || precioUnitario < 0)
+            {
+                MostrarFeedback("Ingrese un precio referencial válido (o déjelo vacío).", false);
+                return;
+            }
+        }
+
         try
         {
             IsLoading = true;
@@ -395,7 +406,7 @@ public partial class HerramientasViewModel : ObservableObject
                     UnidadId = FormUnidadId,
                     StockMinimo = FormStockMinimo,
                     StockMaximo = FormStockMaximo,
-                    PrecioUnitario = FormPrecioUnitario,
+                    PrecioUnitario = precioUnitario,
                     Activo = FormActivo
                 };
 
@@ -424,7 +435,7 @@ public partial class HerramientasViewModel : ObservableObject
                     UnidadId = FormUnidadId,
                     StockMinimo = FormStockMinimo,
                     StockMaximo = FormStockMaximo,
-                    PrecioUnitario = FormPrecioUnitario,
+                    PrecioUnitario = precioUnitario,
                     Activo = FormActivo
                 };
 

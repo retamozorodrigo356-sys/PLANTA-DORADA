@@ -105,7 +105,7 @@ public partial class EPPViewModel : ObservableObject
     private decimal _formStockActual = 0;
 
     [ObservableProperty]
-    private decimal _formPrecioUnitario = 0;
+    private string _formPrecioUnitario = string.Empty;
 
     [ObservableProperty]
     private bool _formActivo = true;
@@ -235,7 +235,7 @@ public partial class EPPViewModel : ObservableObject
         FormStockMinimo = 10;
         FormStockMaximo = 100;
         FormStockActual = 20;
-        FormPrecioUnitario = 0;
+        FormPrecioUnitario = string.Empty;
         FormActivo = true;
 
         if (Categorias.Any()) FormCategoriaId = Categorias.First().CategoriaId;
@@ -263,7 +263,7 @@ public partial class EPPViewModel : ObservableObject
         FormStockMinimo = target.StockMinimo;
         FormStockMaximo = target.StockMaximo;
         FormStockActual = target.StockActual;
-        FormPrecioUnitario = target.PrecioUnitario;
+        FormPrecioUnitario = target.PrecioUnitario > 0 ? target.PrecioUnitario.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
         FormActivo = target.Activo;
 
         IsFormOpen = true;
@@ -380,6 +380,17 @@ public partial class EPPViewModel : ObservableObject
             return;
         }
 
+        decimal precioUnitario = 0m;
+        if (!string.IsNullOrWhiteSpace(FormPrecioUnitario))
+        {
+            var textoPrecio = FormPrecioUnitario.Trim().Replace(',', '.');
+            if (!decimal.TryParse(textoPrecio, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out precioUnitario) || precioUnitario < 0)
+            {
+                MostrarFeedback("Ingrese un precio referencial válido (o déjelo vacío).", false);
+                return;
+            }
+        }
+
         try
         {
             IsLoading = true;
@@ -402,7 +413,7 @@ public partial class EPPViewModel : ObservableObject
                     StockMinimo = FormStockMinimo,
                     StockMaximo = FormStockMaximo,
                     StockActual = FormStockActual,
-                    PrecioUnitario = FormPrecioUnitario,
+                    PrecioUnitario = precioUnitario,
                     Activo = FormActivo
                 };
 
@@ -433,7 +444,7 @@ public partial class EPPViewModel : ObservableObject
                     StockMinimo = FormStockMinimo,
                     StockMaximo = FormStockMaximo,
                     StockActual = FormStockActual,
-                    PrecioUnitario = FormPrecioUnitario,
+                    PrecioUnitario = precioUnitario,
                     Activo = FormActivo
                 };
 

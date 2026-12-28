@@ -168,8 +168,8 @@
                     </div>
                 }
                 <div>
-                    <label class="form-label">Precio Ref. (S/)</label>
-                    <input type="number" step="0.01" class="input" @bind="FormPrecio" />
+                    <label class="form-label">Precio Ref. (S/) (Opcional)</label>
+                    <input type="number" step="0.01" min="0" placeholder="Opcional" class="input" @bind="FormPrecio" />
                 </div>
             </div>
 
@@ -257,7 +257,7 @@
     private decimal FormStockMinimo = 3;
     private decimal? FormStockMaximo = 50;
     private decimal FormStockInicial = 1;
-    private decimal FormPrecio;
+    private decimal? FormPrecio;
     private bool FormActivo = true;
 
     private bool ModalCatOpen;
@@ -309,7 +309,7 @@
             FormCodigo = await scope.ServiceProvider.GetRequiredService<IHerramientaService>().GenerarCodigoAsync();
         }
         FormNombre = ""; FormDescripcion = ""; FormMarca = ""; FormModelo = "";
-        FormStockMinimo = 3; FormStockMaximo = 50; FormStockInicial = 1; FormPrecio = 0; FormActivo = true;
+        FormStockMinimo = 3; FormStockMaximo = 50; FormStockInicial = 1; FormPrecio = null; FormActivo = true;
         FormCategoriaId = Categorias.FirstOrDefault()?.CategoriaId ?? 0;
         FormUnidadId = Unidades.FirstOrDefault()?.UnidadId ?? 0;
         ModalFormOpen = true;
@@ -322,12 +322,18 @@
         FormDescripcion = h.Descripcion; FormMarca = h.Marca; FormModelo = h.Modelo;
         FormCategoriaId = h.CategoriaId; FormUnidadId = h.UnidadId;
         FormStockMinimo = h.StockMinimo; FormStockMaximo = h.StockMaximo;
-        FormPrecio = h.PrecioUnitario; FormActivo = h.Activo;
+        FormPrecio = h.PrecioUnitario > 0 ? h.PrecioUnitario : null; FormActivo = h.Activo;
         ModalFormOpen = true;
     }
 
     private async Task GuardarAsync()
     {
+        if (FormPrecio.HasValue && FormPrecio.Value < 0)
+        {
+            Feedback = "El precio referencial no puede ser negativo (o déjelo vacío)."; FeedbackOk = false;
+            return;
+        }
+
         using var scope = ScopeFactory.CreateScope();
         var svc = scope.ServiceProvider.GetRequiredService<IHerramientaService>();
         var entity = new Herramienta
@@ -336,7 +342,7 @@
             Descripcion = FormDescripcion?.Trim(), Marca = FormMarca?.Trim(), Modelo = FormModelo?.Trim(),
             CategoriaId = FormCategoriaId, UnidadId = FormUnidadId,
             StockMinimo = FormStockMinimo, StockMaximo = FormStockMaximo,
-            PrecioUnitario = FormPrecio, Activo = FormActivo
+            PrecioUnitario = FormPrecio ?? 0m, Activo = FormActivo
         };
 
         if (EsEdicion)
