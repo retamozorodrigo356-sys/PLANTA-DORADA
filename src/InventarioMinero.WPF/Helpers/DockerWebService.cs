@@ -237,8 +237,24 @@ END;";
         }
 
         // 3. Levantar sistema Web + túnel Cloudflare conectado al SQL Server local
-        progreso.Report("Levantando sistema Web y túnel HTTPS conectado a tu SQL Server local...");
-        var up = await EjecutarProcesoAsync("docker", "compose up -d --build --remove-orphans", raiz);
+        //    Si la imagen ya fue precargada por el instalador, arranca directo sin recompilar.
+        var imgCheck = await EjecutarProcesoAsync("docker", "compose images -q inventario-web", raiz);
+        var imagenPrecargada = imgCheck.ExitCode == 0 && !string.IsNullOrWhiteSpace(imgCheck.StdOut.Trim());
+        if (!imagenPrecargada)
+        {
+            var rawImg = await EjecutarProcesoAsync("docker", "images -q \"*inventario-web*\"", raiz);
+            imagenPrecargada = rawImg.ExitCode == 0 && !string.IsNullOrWhiteSpace(rawImg.StdOut.Trim());
+        }
+
+        string composeArgs = imagenPrecargada
+            ? "compose up -d --remove-orphans"
+            : "compose up -d --build --remove-orphans";
+
+        progreso.Report(imagenPrecargada
+            ? "Arrancando sistema Web precargado y túnel HTTPS conectado a tu SQL Server local..."
+            : "Construyendo y levantando sistema Web y túnel HTTPS (primera vez)...");
+
+        var up = await EjecutarProcesoAsync("docker", composeArgs, raiz);
         if (up.ExitCode != 0)
         {
             var err = string.IsNullOrWhiteSpace(up.StdErr) ? up.StdOut : up.StdErr;

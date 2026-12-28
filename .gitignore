@@ -25,6 +25,7 @@ Ejecutable/*.log
 Ejecutable/theme.cfg
 
 ## Exclude heavy installers and database backups
-Instaladores/
+Instaladores/*
+!Instaladores/LEEME_INSTALADORES.txt
 Backups/
 *.bak

@@ -1,4 +1,13 @@
-﻿IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
+﻿IF DB_ID(N'InventarioMineroDoradoSA') IS NULL
+BEGIN
+    CREATE DATABASE [InventarioMineroDoradoSA];
+END;
+GO
+
+USE [InventarioMineroDoradoSA];
+GO
+
+IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
 BEGIN
     CREATE TABLE [__EFMigrationsHistory] (
         [MigrationId] nvarchar(150) NOT NULL,
@@ -862,5 +871,79 @@ END;
 GO
 
 COMMIT;
+GO
+
+-- ══════════════════════════════════════════════════════════════════════════
+-- DATOS SEMILLA INICIALES (Idempotente - equivalente a DbInitializer.cs)
+-- ══════════════════════════════════════════════════════════════════════════
+
+-- 1. Unidades adicionales para lubricantes / líquidos
+IF NOT EXISTS (SELECT 1 FROM [UnidadMedida] WHERE [Codigo] = N'LT')
+    INSERT INTO [UnidadMedida] ([Codigo], [Nombre], [Activo]) VALUES (N'LT', N'Litro', CAST(1 AS bit));
+IF NOT EXISTS (SELECT 1 FROM [UnidadMedida] WHERE [Codigo] = N'GAL')
+    INSERT INTO [UnidadMedida] ([Codigo], [Nombre], [Activo]) VALUES (N'GAL', N'Galón', CAST(1 AS bit));
+IF NOT EXISTS (SELECT 1 FROM [UnidadMedida] WHERE [Codigo] = N'CIL')
+    INSERT INTO [UnidadMedida] ([Codigo], [Nombre], [Activo]) VALUES (N'CIL', N'Cilindro', CAST(1 AS bit));
+GO
+
+-- 2. Empleados y Usuarios iniciales (admin/admin123 y almacen/almacen123)
+IF NOT EXISTS (SELECT 1 FROM [Usuario])
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM [Empleado] WHERE [Codigo] = N'EMP-001')
+        INSERT INTO [Empleado] ([Codigo], [Nombres], [Apellidos], [DNI], [CargoId], [Area], [FechaIngreso], [Activo], [FechaCreacion])
+        VALUES (N'EMP-001', N'Administrador', N'Planta Minera', N'00000000', 1, N'Almacén Central y Planta', DATEADD(YEAR, -1, GETDATE()), CAST(1 AS bit), GETDATE());
+
+    IF NOT EXISTS (SELECT 1 FROM [Empleado] WHERE [Codigo] = N'EMP-002')
+        INSERT INTO [Empleado] ([Codigo], [Nombres], [Apellidos], [DNI], [CargoId], [Area], [FechaIngreso], [Activo], [FechaCreacion])
+        VALUES (N'EMP-002', N'Carlos', N'Mendoza Roca', N'12345678', 2, N'Operaciones Mina', DATEADD(MONTH, -6, GETDATE()), CAST(1 AS bit), GETDATE());
+
+    DECLARE @AdminEmpId int = (SELECT TOP 1 [EmpleadoId] FROM [Empleado] WHERE [Codigo] = N'EMP-001');
+    DECLARE @AlmacenEmpId int = (SELECT TOP 1 [EmpleadoId] FROM [Empleado] WHERE [Codigo] = N'EMP-002');
+
+    IF @AdminEmpId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Usuario] WHERE [NombreUsuario] = N'admin')
+        INSERT INTO [Usuario] ([EmpleadoId], [NombreUsuario], [PasswordHash], [RolId], [Activo], [FechaCreacion])
+        VALUES (@AdminEmpId, N'admin', N'$2a$11$CuqU5HplfuotbAgTnR2k5edVh1ShKPrd3Tye3VIP9QcjuDjIIp.XW', 1, CAST(1 AS bit), GETDATE());
+
+    IF @AlmacenEmpId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Usuario] WHERE [NombreUsuario] = N'almacen')
+        INSERT INTO [Usuario] ([EmpleadoId], [NombreUsuario], [PasswordHash], [RolId], [Activo], [FechaCreacion])
+        VALUES (@AlmacenEmpId, N'almacen', N'$2a$12$ScyiRvqXtwleJuHM8bMyeOFE9hmzopBq35Ap90fhvEVF.Y8zC1XIu', 2, CAST(1 AS bit), GETDATE());
+END;
+GO
+
+-- 3. Catálogo inicial de EPP
+IF NOT EXISTS (SELECT 1 FROM [EPP])
+BEGIN
+    INSERT INTO [EPP] ([Codigo], [Nombre], [CategoriaId], [UnidadId], [Talla], [VidaUtilMeses], [StockMinimo], [StockActual], [PrecioUnitario], [Activo], [FechaCreacion])
+    VALUES
+        (N'EPP-001', N'Casco de Seguridad Minero Clase E Blanco', 1, 1, NULL, 12, 15, 45, 45.00, CAST(1 AS bit), GETDATE()),
+        (N'EPP-002', N'Lentes de Seguridad Anti-empañante Oscuros', 2, 1, NULL, 2, 20, 8, 18.50, CAST(1 AS bit), GETDATE()),
+        (N'EPP-003', N'Tapones Auditivos Silicona Reutilizables 27dB', 3, 2, NULL, 1, 30, 80, 4.20, CAST(1 AS bit), GETDATE()),
+        (N'EPP-004', N'Respirador de Media Cara Serie 6200 c/ Filtros 2097', 4, 1, N'M', 6, 10, 12, 85.00, CAST(1 AS bit), GETDATE()),
+        (N'EPP-005', N'Guantes de Cuero Badana para Mecánico Minero', 5, 2, N'L', 1, 25, 5, 15.00, CAST(1 AS bit), GETDATE()),
+        (N'EPP-006', N'Botas de Jebe con Puntera de Acero y Plantilla', 6, 2, N'42', 6, 10, 22, 120.00, CAST(1 AS bit), GETDATE());
+END;
+GO
+
+-- 4. Catálogo inicial de Herramientas y su stock
+IF NOT EXISTS (SELECT 1 FROM [Herramienta])
+BEGIN
+    INSERT INTO [Herramienta] ([Codigo], [Nombre], [CategoriaId], [UnidadId], [Marca], [Modelo], [StockMinimo], [PrecioUnitario], [Activo], [FechaCreacion])
+    VALUES
+        (N'HTM-001', N'Llave Francesa Stilson 18 Pulgadas', 8, 1, N'Stanley FatMax', N'Pro-18', 5, 85.00, CAST(1 AS bit), GETDATE()),
+        (N'HTM-002', N'Taladro Percutor Inalámbrico 20V MAX', 9, 1, N'DeWalt', N'DCD996', 2, 850.00, CAST(1 AS bit), GETDATE()),
+        (N'HTM-003', N'Multímetro Digital True RMS Industrial', 10, 1, N'Fluke', N'Fluke 87V', 1, 1450.00, CAST(1 AS bit), GETDATE()),
+        (N'HTM-004', N'Eslinga de Poliéster 3 Pulgadas x 6 Metros (5T)', 11, 1, N'Yale', N'ESL-5T-6M', 4, 180.00, CAST(1 AS bit), GETDATE());
+
+    INSERT INTO [StockHerramienta] ([HerramientaId], [CantidadActual], [CantidadReservada], [UltimaActualizacion])
+    SELECT h.[HerramientaId], s.[CantidadActual], 0, GETDATE()
+    FROM [Herramienta] h
+    INNER JOIN (VALUES
+        (N'HTM-001', CAST(15 AS decimal(12,3))),
+        (N'HTM-002', CAST(4 AS decimal(12,3))),
+        (N'HTM-003', CAST(3 AS decimal(12,3))),
+        (N'HTM-004', CAST(8 AS decimal(12,3)))
+    ) AS s([Codigo], [CantidadActual]) ON h.[Codigo] = s.[Codigo]
+    WHERE NOT EXISTS (SELECT 1 FROM [StockHerramienta] sh WHERE sh.[HerramientaId] = h.[HerramientaId]);
+END;
 GO
 

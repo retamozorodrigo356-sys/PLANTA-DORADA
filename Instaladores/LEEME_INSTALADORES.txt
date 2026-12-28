@@ -1,0 +1,24 @@
+PLANTA MINERA DORADO S.A. - CARPETA OPCIONAL DE INSTALADORES (USB / SEMI-OFFLINE)
+===================================================================================
+
+1) CON INTERNET (RECOMENDADO - NO NECESITAS DESCARGAR NADA)
+   Ejecuta directamente INSTALADOR_COMPLETO_DORADO.bat en la raiz del proyecto.
+   El instalador detectara que falta y descargara/instalara automaticamente:
+     - .NET 8 Windows Desktop Runtime (x64)
+     - Microsoft SQL Server 2022 Express (motor de base de datos)
+     - SQL Server Management Studio - SSMS 20 en Espanol (visor/admin de BD)
+     - WSL 2 + Docker Desktop (con la imagen de tu sistema precargada adentro)
+
+2) POR USB / SEMI-OFFLINE (OPCIONAL - PARA AHORRAR DESCARGAS EN OTRA PC)
+   Si quieres llevar los instaladores oficiales ya descargados dentro de un USB,
+   copialos en esta carpeta con cualquiera de estos nombres:
+     - windowsdesktop-runtime-8*-win-x64.exe
+     - SQL2022-SSEI-Expr.exe   (o el paquete offline SQLEXPR_x64_*.exe)
+     - SSMS-Setup-ESN.exe      (o SSMS-Setup*.exe)
+     - Docker Desktop Installer.exe
+
+   El instalador maestro detectara automaticamente los archivos locales de esta
+   carpeta y los usara sin volver a descargarlos de internet.
+
+Nota: Los archivos .exe/.msi dentro de esta carpeta estan excluidos de GitHub y Docker
+      para mantener el repositorio y las imagenes livianas.

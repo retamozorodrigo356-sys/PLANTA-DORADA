@@ -55,11 +55,17 @@ El sistema permite encender un servidor web en **Docker** con un enlace público
 4. Copiar el enlace `https://...trycloudflare.com` con **`Copiar Link`** y compartirlo.
 5. Cuando ya no necesites acceso externo, pulsar **`■ Apagar Acceso Web`**.
 
-### Instalación en otra PC (Opción A)
-1. Instalar **SQL Server** (Express o Standard), **Docker Desktop** (con WSL 2) y **.NET 8 Desktop Runtime (x64)**.
-2. Copiar o clonar este repositorio (`git clone https://github.com/retamozorodrigo356-sys/PLANTA-DORADA.git`).
-3. Ejecutar una sola vez **`CONFIGURAR_SQL_DOCKER.bat`** como Administrador (o dejar que el botón **`Acceso Web (Docker)`** del ejecutable lo invoque automáticamente).
-4. Iniciar con **`INICIAR_SISTEMA_MINERO.bat`**. *(Opcional: también puedes iniciar o detener solo la web con `INICIAR_DOCKER_LINK.bat` y `DETENER_DOCKER.bat`).*
+### Instalación en otra PC (Automática - Recomendada)
+1. Copiar o clonar este repositorio (`git clone https://github.com/retamozorodrigo356-sys/PLANTA-DORADA.git`).
+2. Hacer doble clic en **`INSTALADOR_COMPLETO_DORADO.bat`** y aceptar el permiso de Administrador una sola vez.
+3. Pulsar **`▶ INSTALAR Y CONFIGURAR TODO`**. El instalador maestro:
+   - Instala automáticamente lo que falte: **.NET 8 Desktop Runtime**, **SQL Server 2022 Express**, **SQL Server Management Studio (SSMS en Español)**, **WSL 2** y **Docker Desktop**.
+   - Copia el sistema a `C:\PlantaMineraDorado` y crea acceso directo en el Escritorio y Menú Inicio.
+   - Ejecuta `database_init.sql` (crea `InventarioMineroDoradoSA`, sus 17 tablas y usuarios `admin`/`almacen`), habilita Modo Mixto + TCP `1433` + usuario `dorado_web`, enlaza y valida automáticamente `appsettings.json`.
+   - Precarga la imagen del sistema web y `cloudflared` dentro de Docker Desktop para que el botón **`Acceso Web (Docker)`** encienda en pocos segundos. *(Si Windows activa WSL 2 por primera vez, tras un reinicio único reanuda automáticamente la carga en Docker).*
+   - **Opcional (USB / Semi-Offline):** también puedes colocar los instaladores `.exe` oficiales en la carpeta `Instaladores\` (ver `Instaladores\LEEME_INSTALADORES.txt`) y el instalador los usará sin volver a descargarlos.
+
+> **Nota manual:** si prefieres instalar los programas por separado, puedes ejecutar una sola vez **`CONFIGURAR_SQL_DOCKER.bat`** como Administrador e iniciar con **`INICIAR_SISTEMA_MINERO.bat`** *(también disponibles `INICIAR_DOCKER_LINK.bat` y `DETENER_DOCKER.bat`).*
 
 ---
 

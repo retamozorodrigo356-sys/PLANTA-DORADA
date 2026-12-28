@@ -43,8 +43,15 @@ if errorlevel 1 (
 )
 
 echo [2/4] Motor Docker activo.
-echo [3/4] Levantando sistema Web y tunel HTTPS conectado a tu SQL Server local...
-docker compose up -d --build --remove-orphans
+set "COMPOSE_IMG="
+for /f "delims=" %%I in ('docker compose images -q inventario-web 2^>nul') do set "COMPOSE_IMG=%%I"
+if defined COMPOSE_IMG (
+    echo [3/4] Arrancando sistema Web precargado y tunel HTTPS conectado a tu SQL Server local...
+    docker compose up -d --remove-orphans
+) else (
+    echo [3/4] Construyendo y levantando sistema Web y tunel HTTPS conectado a tu SQL Server local...
+    docker compose up -d --build --remove-orphans
+)
 if errorlevel 1 (
     echo.
     echo [ERROR] No se pudo iniciar docker compose. Verifique Docker Desktop.
