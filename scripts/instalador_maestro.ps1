@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$InstallDir = "C:\PlantaMineraDorado",
     [switch]$ResumeDocker,
     [switch]$Unattended,
@@ -24,7 +24,7 @@ $UrlDockerDesktop = "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%
 $DbName = "InventarioMineroDoradoSA"
 $DockerSqlUser = "dorado_web"
 $DockerSqlPass = "DoradoWeb2026!Sql"
-$RunOnceKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce"
+$RunOnceKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"
 $RunOnceName = "DoradoMineroResumeDocker"
 
 # Iconos seguros para Windows PowerShell 5.1 (sin riesgo de mojibake)
@@ -101,6 +101,21 @@ function Get-SsmsPath {
         }
     }
     return $null
+}
+
+function Refresh-ProcessPath {
+    $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $combined = @($machinePath, $userPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    $env:PATH = ($combined -join ";")
+}
+
+function Resolve-DockerCliExe {
+    $std = Join-Path $env:ProgramFiles "Docker\Docker\resources\bin\docker.exe"
+    if (Test-Path $std) { return $std }
+    $cmd = Get-Command docker.exe -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) { return $cmd.Source }
+    return "docker"
 }
 
 function Get-DockerDesktopPath {
@@ -268,20 +283,10 @@ function Invoke-ProcessResponsive {
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
 
-    $outSb = New-Object System.Text.StringBuilder
-    $errSb = New-Object System.Text.StringBuilder
-
-    $outEvent = Register-ObjectEvent -InputObject $proc -EventName OutputDataReceived -Action {
-        if ($EventArgs.Data) { [void]$Event.MessageData.AppendLine($EventArgs.Data) }
-    } -MessageData $outSb
-    $errEvent = Register-ObjectEvent -InputObject $proc -EventName ErrorDataReceived -Action {
-        if ($EventArgs.Data) { [void]$Event.MessageData.AppendLine($EventArgs.Data) }
-    } -MessageData $errSb
-
     try {
         [void]$proc.Start()
-        $proc.BeginOutputReadLine()
-        $proc.BeginErrorReadLine()
+        $outTask = $proc.StandardOutput.ReadToEndAsync()
+        $errTask = $proc.StandardError.ReadToEndAsync()
 
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         while (-not $proc.HasExited) {
@@ -293,62 +298,102 @@ function Invoke-ProcessResponsive {
             }
         }
         $proc.WaitForExit()
+        $stdOut = if ($outTask.Wait(5000)) { $outTask.Result } else { "" }
+        $stdErr = if ($errTask.Wait(5000)) { $errTask.Result } else { "" }
         return [PSCustomObject]@{
             ExitCode = $proc.ExitCode
-            StdOut   = $outSb.ToString()
-            StdErr   = $errSb.ToString()
+            StdOut   = $stdOut
+            StdErr   = $stdErr
         }
     } finally {
-        Unregister-Event -SourceIdentifier $outEvent.Name -ErrorAction SilentlyContinue
-        Unregister-Event -SourceIdentifier $errEvent.Name -ErrorAction SilentlyContinue
-        Remove-Job -Name $outEvent.Name -Force -ErrorAction SilentlyContinue
-        Remove-Job -Name $errEvent.Name -Force -ErrorAction SilentlyContinue
         $proc.Dispose()
     }
 }
 
 function Invoke-DownloadResponsive([string]$url, [string]$destPath, [string]$label) {
     Write-Log "Descargando $label desde servidor oficial..." "Cyan"
-    $wc = New-Object System.Net.WebClient
-    $script:DlDone = $false
-    $script:DlError = $null
-    $script:LastPct = -1
-
-    $progressReg = Register-ObjectEvent -InputObject $wc -EventName DownloadProgressChanged -Action {
-        $pct = $EventArgs.ProgressPercentage
-        if ($pct -ne $script:LastPct -and ($pct % 5 -eq 0 -or $pct -eq 100)) {
-            $script:LastPct = $pct
-            $mb = [math]::Round($EventArgs.BytesReceived / 1MB, 1)
-            $tot = [math]::Round($EventArgs.TotalBytesToReceive / 1MB, 1)
-            if ($script:StatusLabel -ne $null) {
-                $script:StatusLabel.Text = "Descargando $label... $pct% ($mb / $tot MB)"
-            }
-        }
-    }
-    $doneReg = Register-ObjectEvent -InputObject $wc -EventName DownloadFileCompleted -Action {
-        if ($EventArgs.Error) { $script:DlError = $EventArgs.Error.Message }
-        $script:DlDone = $true
+    $destDir = Split-Path -Parent $destPath
+    if ($destDir -and -not (Test-Path $destDir)) {
+        New-Item -ItemType Directory -Path $destDir -Force | Out-Null
     }
 
+    $req = [System.Net.HttpWebRequest]::Create($url)
+    $req.Method = "GET"
+    $req.AllowAutoRedirect = $true
+    $req.Timeout = 30000
+    $req.ReadWriteTimeout = 60000
+    $req.UserAgent = "PlantaMineraDorado-Installer/1.0"
+
+    $resp = $null
+    $inStream = $null
+    $outStream = $null
     try {
-        $wc.DownloadFileAsync([Uri]$url, $destPath)
-        while (-not $script:DlDone) {
-            Start-Sleep -Milliseconds 150
+        $respTask = $req.GetResponseAsync()
+        while (-not $respTask.IsCompleted) {
+            Start-Sleep -Milliseconds 100
             Pump-Events
         }
-        if ($script:DlError) {
-            throw "Error al descargar $label : $script:DlError"
+        $resp = $respTask.GetAwaiter().GetResult()
+        $totalBytes = [int64]$resp.ContentLength
+        $inStream = $resp.GetResponseStream()
+        $outStream = [System.IO.File]::Create($destPath)
+
+        $buffer = New-Object byte[] 65536
+        $received = [int64]0
+        $lastPct = -1
+        $lastMb = -1
+
+        while ($true) {
+            $readTask = $inStream.ReadAsync($buffer, 0, $buffer.Length)
+            while (-not $readTask.IsCompleted) {
+                Start-Sleep -Milliseconds 50
+                Pump-Events
+            }
+            $read = $readTask.GetAwaiter().GetResult()
+            if ($read -le 0) { break }
+
+            $outStream.Write($buffer, 0, $read)
+            $received += $read
+
+            if ($totalBytes -gt 0) {
+                $pct = [int][math]::Floor(($received * 100.0) / $totalBytes)
+                if ($pct -ne $lastPct -and ($pct % 5 -eq 0 -or $pct -eq 100)) {
+                    $lastPct = $pct
+                    $mb = [math]::Round($received / 1MB, 1)
+                    $tot = [math]::Round($totalBytes / 1MB, 1)
+                    if ($script:StatusLabel -ne $null) {
+                        $script:StatusLabel.Text = "Descargando $label... $pct% ($mb / $tot MB)"
+                    }
+                    Pump-Events
+                }
+            } else {
+                $mbInt = [int][math]::Floor($received / 1MB)
+                if ($mbInt -ne $lastMb) {
+                    $lastMb = $mbInt
+                    if ($script:StatusLabel -ne $null) {
+                        $script:StatusLabel.Text = "Descargando $label... $mbInt MB"
+                    }
+                    Pump-Events
+                }
+            }
         }
-        if (-not (Test-Path $destPath) -or (Get-Item $destPath).Length -lt 1024) {
-            throw "El archivo descargado para $label esta incompleto."
+
+        $outStream.Flush()
+        if ($received -lt 1024) {
+            throw "El archivo descargado para $label esta incompleto ($received bytes)."
         }
-        Write-Log "Descarga completada: $label" "Green"
+        Write-Log "Descarga completada: $label ($([math]::Round($received / 1MB, 2)) MB)" "Green"
+    } catch {
+        if ($outStream -ne $null) {
+            try { $outStream.Dispose() } catch {}
+            $outStream = $null
+        }
+        if (Test-Path $destPath) { Remove-Item -LiteralPath $destPath -Force -ErrorAction SilentlyContinue }
+        throw "Error al descargar $label : $($_.Exception.Message)"
     } finally {
-        Unregister-Event -SourceIdentifier $progressReg.Name -ErrorAction SilentlyContinue
-        Unregister-Event -SourceIdentifier $doneReg.Name -ErrorAction SilentlyContinue
-        Remove-Job -Name $progressReg.Name -Force -ErrorAction SilentlyContinue
-        Remove-Job -Name $doneReg.Name -Force -ErrorAction SilentlyContinue
-        $wc.Dispose()
+        if ($outStream -ne $null) { $outStream.Dispose() }
+        if ($inStream -ne $null) { $inStream.Dispose() }
+        if ($resp -ne $null) { $resp.Dispose() }
     }
 }
 
@@ -387,6 +432,7 @@ function Install-DotNet8Step {
     if (-not (Test-DotNet8Desktop)) {
         throw "No se pudo verificar la instalacion de .NET 8 Desktop Runtime (codigo $($r.ExitCode))."
     }
+    Refresh-ProcessPath
     Write-Log "$IconCheck .NET 8 Desktop Runtime instalado correctamente." "Green"
 }
 
@@ -441,6 +487,7 @@ function Install-SqlServerStep {
     if (-not $existing) {
         throw "No se detecto SQL Server tras la instalacion (codigo $($r.ExitCode)). Revise que haya espacio libre y conexion a internet."
     }
+    Refresh-ProcessPath
     Write-Log "$IconCheck SQL Server Express instalado correctamente ($($existing.SqlTarget))." "Green"
     return $existing
 }
@@ -483,6 +530,7 @@ function Install-SsmsStep([bool]$skip) {
     $null = Invoke-ProcessResponsive -FileName $tempFile -Arguments "/install /quiet /norestart" -TimeoutSeconds 2400
 
     if (Get-SsmsPath) {
+        Refresh-ProcessPath
         Write-Log "$IconCheck SSMS instalado correctamente." "Green"
     } else {
         Write-Log "AVISO: SSMS no pudo verificarse automaticamente. Puede instalarlo despues si lo desea." "Yellow"
@@ -691,12 +739,13 @@ function Install-And-PreloadDockerStep([string]$targetDir) {
         } catch {}
     }
 
-    # 4. Si se habilitaron caracteristicas de virtualizacion, programar continuacion post-reinicio
+    # 4. Si se habilitaron caracteristicas de virtualizacion, programar continuacion post-reinicio (HKLM multi-cuenta)
     if ($needsReboot -and -not $ResumeDocker) {
         $exeInstaller = Join-Path $targetDir "INSTALADOR_COMPLETO_DORADO.exe"
         $batInstaller = Join-Path $targetDir "INSTALADOR_COMPLETO_DORADO.bat"
-        $resumeTarget = if (Test-Path $exeInstaller) { "`"$exeInstaller`" -ResumeDocker" } else { "`"$batInstaller`" -ResumeDocker" }
-        Set-ItemProperty -Path $RunOnceKey -Name $RunOnceName -Value $resumeTarget -Type String
+        $targetCmd = if (Test-Path $exeInstaller) { "`"$exeInstaller`" -ResumeDocker" } else { "`"$batInstaller`" -ResumeDocker" }
+        $resumeValue = "cmd.exe /c start `"`" $targetCmd"
+        Set-ItemProperty -Path $RunOnceKey -Name $RunOnceName -Value $resumeValue -Type String
         Write-Log "Se requiere 1 reinicio de Windows para activar WSL 2 y Docker Desktop." "Yellow"
         Write-Log "Al encender la PC se terminara automaticamente de cargar la imagen en Docker." "Yellow"
         return [PSCustomObject]@{ NeedsReboot = $true; Preloaded = $false }
@@ -707,35 +756,48 @@ function Install-And-PreloadDockerStep([string]$targetDir) {
         Remove-ItemProperty -Path $RunOnceKey -Name $RunOnceName -ErrorAction SilentlyContinue
     }
 
-    # 5. Actualizar WSL y arrancar Docker Desktop
+    # 5. Actualizar PATH, WSL 2, servicio Docker y arrancar Docker Desktop
+    Refresh-ProcessPath
+    $dockerCli = Resolve-DockerCliExe
+
     try {
+        $wslStatus = Invoke-ProcessResponsive -FileName "wsl.exe" -Arguments "--status" -TimeoutSeconds 30
+        if ($wslStatus.ExitCode -ne 0) {
+            Write-Log "Actualizando kernel de WSL 2 (primer uso)..." "Cyan"
+            $null = Invoke-ProcessResponsive -FileName "wsl.exe" -Arguments "--update" -TimeoutSeconds 300
+        }
         $null = Invoke-ProcessResponsive -FileName "wsl.exe" -Arguments "--set-default-version 2" -TimeoutSeconds 30
     } catch {}
 
-    $info = Invoke-ProcessResponsive -FileName "docker" -Arguments "info" -TimeoutSeconds 20
+    $dkSvc = Get-Service -Name "com.docker.service" -ErrorAction SilentlyContinue
+    if ($dkSvc -and $dkSvc.Status -ne "Running") {
+        try { Start-Service -Name "com.docker.service" -ErrorAction SilentlyContinue } catch {}
+    }
+
+    $info = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "info" -TimeoutSeconds 20
     if ($info.ExitCode -ne 0) {
         Write-Log "Iniciando Docker Desktop para precargar la imagen del sistema..." "Cyan"
         Start-Process -FilePath $dockerExe | Out-Null
         $ready = $false
-        for ($i = 1; $i -le 40; $i++) {
+        for ($i = 1; $i -le 60; $i++) {
             Start-Sleep -Seconds 3
             Pump-Events
             Set-Progress 82 "Esperando motor de Docker Desktop... ($($i * 3)s)"
-            $check = Invoke-ProcessResponsive -FileName "docker" -Arguments "info" -TimeoutSeconds 15
+            $check = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "info" -TimeoutSeconds 15
             if ($check.ExitCode -eq 0) {
                 $ready = $true
                 break
             }
         }
         if (-not $ready) {
-            throw "Docker Desktop no respondio en 120s. Abra Docker Desktop manualmente (acepte licencia/reinicie) y vuelva a ejecutar INSTALADOR_COMPLETO_DORADO.bat -ResumeDocker."
+            throw "Docker Desktop no respondio en 180s. Abra Docker Desktop manualmente (acepte licencia/reinicie) y vuelva a ejecutar INSTALADOR_COMPLETO_DORADO.exe -ResumeDocker."
         }
     }
 
     # 6. Construir imagen del sistema Web y descargar cloudflared dentro de Docker
     Set-Progress 88 "Construyendo imagen Web dentro de Docker (puede tardar 2-5 min)..."
-    Write-Log "Construyendo imagen inventario-web dentro de Docker (docker compose build)..." "Cyan"
-    $bld = Invoke-ProcessResponsive -FileName "docker" -Arguments "compose build" -WorkingDirectory $targetDir -TimeoutSeconds 1200
+    Write-Log "Construyendo imagen dorado-minero-web:latest dentro de Docker (docker compose build)..." "Cyan"
+    $bld = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "compose build" -WorkingDirectory $targetDir -TimeoutSeconds 1200
     if ($bld.ExitCode -ne 0) {
         throw "Error en docker compose build: $($bld.StdErr)"
     }
@@ -743,7 +805,7 @@ function Install-And-PreloadDockerStep([string]$targetDir) {
 
     Set-Progress 95 "Descargando imagen cloudflared para enlaces publicos HTTPS..."
     Write-Log "Descargando cloudflare/cloudflared:latest ..." "Cyan"
-    $pull = Invoke-ProcessResponsive -FileName "docker" -Arguments "pull cloudflare/cloudflared:latest" -TimeoutSeconds 600
+    $pull = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "pull cloudflare/cloudflared:latest" -TimeoutSeconds 600
     if ($pull.ExitCode -ne 0) {
         Write-Log "AVISO: No se pudo descargar cloudflared ahora (se descargara al encender el link): $($pull.StdErr)" "Yellow"
     } else {
@@ -752,7 +814,7 @@ function Install-And-PreloadDockerStep([string]$targetDir) {
 
     # Crear los contenedores sin encenderlos para que ya aparezcan visibles en Docker Desktop
     Write-Log "Registrando contenedores dorado-web y dorado-tunnel en Docker Desktop..." "Cyan"
-    $crt = Invoke-ProcessResponsive -FileName "docker" -Arguments "compose create --no-build" -WorkingDirectory $targetDir -TimeoutSeconds 120
+    $crt = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "compose create --no-build" -WorkingDirectory $targetDir -TimeoutSeconds 120
     if ($crt.ExitCode -eq 0) {
         Write-Log "$IconCheck Contenedores creados y listos en Docker Desktop." "Green"
     } else {
@@ -815,16 +877,17 @@ function Uninstall-SystemStep([string]$targetDir, [bool]$dropDb) {
 
     # 2. Limpiar contenedores, redes e imagenes Docker del sistema
     Set-Progress 30 "Eliminando contenedores e imagen web de Docker..."
-    $dkInfo = Invoke-ProcessResponsive -FileName "docker" -Arguments "info" -TimeoutSeconds 15
+    $dockerCli = Resolve-DockerCliExe
+    $dkInfo = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "info" -TimeoutSeconds 15
     if ($dkInfo.ExitCode -eq 0) {
         foreach ($c in @("dorado-web", "dorado-tunnel", "dorado-sqlserver")) {
-            $null = Invoke-ProcessResponsive -FileName "docker" -Arguments "rm -f $c" -TimeoutSeconds 30
+            $null = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "rm -f $c" -TimeoutSeconds 30
         }
         foreach ($n in @("dorado-minero_default", "plantamineradorado_default", "inventario_dorado-main_default")) {
-            $null = Invoke-ProcessResponsive -FileName "docker" -Arguments "network rm $n" -TimeoutSeconds 20
+            $null = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "network rm $n" -TimeoutSeconds 20
         }
         foreach ($img in @("dorado-minero-web:latest", "plantamineradorado-inventario-web:latest", "inventario_dorado-main-inventario-web:latest")) {
-            $null = Invoke-ProcessResponsive -FileName "docker" -Arguments "rmi -f $img" -TimeoutSeconds 30
+            $null = Invoke-ProcessResponsive -FileName $dockerCli -Arguments "rmi -f $img" -TimeoutSeconds 30
         }
         Write-Log "$IconCheck Contenedores, redes e imagen de Docker eliminados." "Green"
     } else {

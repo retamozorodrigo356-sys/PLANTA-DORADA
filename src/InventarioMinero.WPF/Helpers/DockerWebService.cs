@@ -20,6 +20,14 @@ public sealed class DockerWebService
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(4) };
 
+    public static string ObtenerRutaDockerCli()
+    {
+        var std = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "Docker", "Docker", "resources", "bin", "docker.exe");
+        return File.Exists(std) ? std : "docker";
+    }
+
     public static string? EncontrarRaizProyecto()
     {
         var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
@@ -157,7 +165,8 @@ END;";
 
     public static async Task<(bool Activo, string? UrlPublica, string Detalle)> ObtenerEstadoAsync()
     {
-        var ps = await EjecutarProcesoAsync("docker", "ps --filter \"name=dorado-web\" --format \"{{.Status}}\"");
+        var dockerCli = ObtenerRutaDockerCli();
+        var ps = await EjecutarProcesoAsync(dockerCli, "ps --filter \"name=dorado-web\" --format \"{{.Status}}\"");
         if (ps.ExitCode != 0)
         {
             return (false, null, "Docker Desktop no está iniciado o no está instalado en esta PC.");
@@ -199,7 +208,8 @@ END;";
         }
 
         // 2. Verificar que Docker Desktop esté iniciado
-        var info = await EjecutarProcesoAsync("docker", "info");
+        var dockerCli = ObtenerRutaDockerCli();
+        var info = await EjecutarProcesoAsync(dockerCli, "info");
         if (info.ExitCode != 0)
         {
             var dockerExe = Path.Combine(
@@ -219,10 +229,10 @@ END;";
             });
 
             bool listo = false;
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 40; i++)
             {
                 await Task.Delay(3000);
-                var check = await EjecutarProcesoAsync("docker", "info");
+                var check = await EjecutarProcesoAsync(dockerCli, "info");
                 if (check.ExitCode == 0)
                 {
                     listo = true;
@@ -240,14 +250,14 @@ END;";
         // 3. Limpiar contenedores heredados de otro proyecto Compose con el mismo nombre (ej. Downloads vs C:\PlantaMineraDorado)
         foreach (var cName in new[] { "dorado-web", "dorado-tunnel" })
         {
-            var proj = await EjecutarProcesoAsync("docker", $"inspect --format \"{{{{index .Config.Labels \\\"com.docker.compose.project\\\"}}}}\" {cName}");
+            var proj = await EjecutarProcesoAsync(dockerCli, $"inspect --format \"{{{{index .Config.Labels \\\"com.docker.compose.project\\\"}}}}\" {cName}");
             if (proj.ExitCode == 0)
             {
                 var projName = proj.StdOut.Trim();
                 if (!projName.Equals("dorado-minero", StringComparison.OrdinalIgnoreCase))
                 {
                     progreso.Report($"Reemplazando contenedor previo {cName} (proyecto '{projName}')...");
-                    await EjecutarProcesoAsync("docker", $"rm -f {cName}");
+                    await EjecutarProcesoAsync(dockerCli, $"rm -f {cName}");
                 }
             }
         }
@@ -264,7 +274,7 @@ END;";
             ? $"Construyendo imagen {WebImageName} y levantando contenedores..."
             : $"Arrancando {WebImageName} y túnel HTTPS conectado a tu SQL Server local...");
 
-        var up = await EjecutarProcesoAsync("docker", composeArgs, raiz);
+        var up = await EjecutarProcesoAsync(dockerCli, composeArgs, raiz);
         if (up.ExitCode != 0)
         {
             var err = string.IsNullOrWhiteSpace(up.StdErr) ? up.StdOut : up.StdErr;
@@ -292,7 +302,7 @@ END;";
 
         if (!saludLocalOk)
         {
-            var logsWeb = await EjecutarProcesoAsync("docker", "logs dorado-web --tail 20");
+            var logsWeb = await EjecutarProcesoAsync(dockerCli, "logs dorado-web --tail 20");
             var detalleWeb = string.IsNullOrWhiteSpace(logsWeb.StdErr) ? logsWeb.StdOut : logsWeb.StdErr;
             if (detalleWeb.Length > 350) detalleWeb = detalleWeb.Substring(detalleWeb.Length - 350);
             return (false, null, $"El servidor Web en Docker no inició correctamente: {detalleWeb.Trim()}");
@@ -356,7 +366,7 @@ END;";
         }
 
         progreso.Report("Apagando acceso Web y túnel Docker...");
-        var stop = await EjecutarProcesoAsync("docker", "compose stop", raiz);
+        var stop = await EjecutarProcesoAsync(ObtenerRutaDockerCli(), "compose stop", raiz);
         if (stop.ExitCode != 0)
         {
             var err = string.IsNullOrWhiteSpace(stop.StdErr) ? stop.StdOut : stop.StdErr;
@@ -368,7 +378,7 @@ END;";
 
     private static async Task<bool> NecesitaConstruirImagenAsync(string raiz)
     {
-        var inspect = await EjecutarProcesoAsync("docker", $"inspect --format \"{{{{.Created}}}}\" {WebImageName}");
+        var inspect = await EjecutarProcesoAsync(ObtenerRutaDockerCli(), $"inspect --format \"{{{{.Created}}}}\" {WebImageName}");
         if (inspect.ExitCode != 0 || string.IsNullOrWhiteSpace(inspect.StdOut))
             return true;
 
@@ -408,7 +418,7 @@ END;";
         var args = string.IsNullOrWhiteSpace(sinceUtc)
             ? "logs dorado-tunnel"
             : $"logs --since {sinceUtc} dorado-tunnel";
-        var logs = await EjecutarProcesoAsync("docker", args);
+        var logs = await EjecutarProcesoAsync(ObtenerRutaDockerCli(), args);
         var combined = $"{logs.StdOut}\n{logs.StdErr}";
         var matches = CloudflareUrlRegex.Matches(combined);
         return matches.Count > 0 ? matches[^1].Value : null;

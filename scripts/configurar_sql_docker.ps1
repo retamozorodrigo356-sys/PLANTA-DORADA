@@ -68,12 +68,13 @@ try {
     Set-ItemProperty -Path $sqlBaseKey -Name "LoginMode" -Value 2 -Type DWord
     if (Test-Path $tcpKey) {
         Set-ItemProperty -Path $tcpKey -Name "Enabled" -Value 1 -Type DWord
+        Set-ItemProperty -Path $tcpKey -Name "ListenOnAllIPs" -Value 1 -Type DWord
     }
     if (Test-Path $ipAllKey) {
         Set-ItemProperty -Path $ipAllKey -Name "TcpPort" -Value "1433" -Type String
         Set-ItemProperty -Path $ipAllKey -Name "TcpDynamicPorts" -Value "" -Type String
     }
-    Write-Host "[2/5] Autenticación Mixta (Windows + SQL) y TCP/IP puerto 1433 habilitados." -ForegroundColor Green
+    Write-Host "[2/5] Autenticación Mixta (Windows + SQL) y TCP/IP puerto 1433 (ListenOnAllIPs=1) habilitados." -ForegroundColor Green
 
     # 3. Crear regla de Firewall entrante si no existe
     $ruleName = "DoradoMinero_SQL_Docker_1433"
@@ -92,8 +93,12 @@ try {
         Write-Host "[3/5] Regla de Firewall existente verificada y activa." -ForegroundColor Green
     }
 
-    # 4. Reiniciar servicio SQL Server para aplicar cambios
+    # 4. Asegurar inicio automático y reiniciar servicio SQL Server para aplicar cambios
     Write-Host "[4/5] Reiniciando servicio $serviceName..." -ForegroundColor Cyan
+    $svcCfg = Get-Service -Name $serviceName
+    if ($svcCfg.StartType -ne "Automatic") {
+        Set-Service -Name $serviceName -StartupType Automatic
+    }
     Restart-Service -Name $serviceName -Force
     $svc = Get-Service -Name $serviceName
     $svc.WaitForStatus("Running", [TimeSpan]::FromSeconds(45))
@@ -110,8 +115,47 @@ try {
     Write-Host "[5/5] Configurando usuario SQL [dorado_web] y verificando conexión TCP..." -ForegroundColor Cyan
     Add-Type -AssemblyName "System.Data"
 
+    # Detectar usuario interactivo de Windows para permitir acceso sin elevar UAC
+    $interactiveUser = $null
+    try {
+        $explorer = Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($explorer) {
+            $owner = Invoke-CimMethod -InputObject $explorer -MethodName GetOwner -ErrorAction SilentlyContinue
+            if ($owner -and $owner.Domain -and $owner.User) {
+                $interactiveUser = "$($owner.Domain)\$($owner.User)"
+            }
+        }
+        if (-not $interactiveUser) {
+            $csUser = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+            if ($csUser) { $interactiveUser = $csUser }
+        }
+    } catch {}
+
+    $interactiveLoginSql = ""
+    if ($interactiveUser) {
+        $escapedUser = $interactiveUser.Replace("]", "]]")
+        $userLiteral = $interactiveUser.Replace("'", "''")
+        $interactiveLoginSql = @"
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$userLiteral')
+BEGIN
+    CREATE LOGIN [$escapedUser] FROM WINDOWS WITH DEFAULT_DATABASE = [master];
+END;
+IF NOT EXISTS (
+    SELECT 1 FROM sys.server_role_members rm
+    INNER JOIN sys.server_principals r ON rm.role_principal_id = r.principal_id
+    INNER JOIN sys.server_principals m ON rm.member_principal_id = m.principal_id
+    WHERE r.name = N'sysadmin' AND m.name = N'$userLiteral'
+)
+BEGIN
+    ALTER SERVER ROLE [sysadmin] ADD MEMBER [$escapedUser];
+END;
+"@
+        Write-Host "      Asegurando acceso Windows Auth para: $interactiveUser" -ForegroundColor Gray
+    }
+
     $adminConnStr = "Server=$sqlTarget;Database=master;Integrated Security=True;TrustServerCertificate=True;Connect Timeout=10;"
     $sqlSetup = @"
+$interactiveLoginSql
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'dorado_web')
 BEGIN
     CREATE LOGIN [dorado_web] WITH PASSWORD = N'DoradoWeb2026!Sql', DEFAULT_DATABASE = [master], CHECK_EXPIRATION = OFF, CHECK_POLICY = OFF;
